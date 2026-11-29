@@ -16,7 +16,7 @@ Repo-local reference, none of it loaded by default. Each line says when to reach
 
 - `CODING_STANDARDS.md` — the judgement calls no linter can make. Read when writing or reviewing code.
 - `CODE_REVIEW.md` — the severity-graded review checklist: data isolation and RLS, auth guards, the read-only account state, input validation, response shapes, the Workers runtime, migrations. Read before reviewing a diff.
-- `BACKWARD_COMPATIBILITY.md` — the protected contract surfaces (HTTP routes and response shapes, DB schema, user-visible URLs, env var names, `App.Locals`, `readOnlyGuard`, `src/lib/sm2.ts`, accessible names the E2E suite binds to) and the required path for changing one. Read before touching any of them.
+- `BACKWARD_COMPATIBILITY.md` — the protected contract surfaces (HTTP routes and response shapes, DB schema, user-visible URLs, env var names, `App.Locals`, the Retention write-lock, `src/lib/sm2.ts`, accessible names the E2E suite binds to) and the required path for changing one. Read before touching any of them.
 - `src/modules/README.md` — the deep-module convention: a module's entry points are its root files, everything in a subfolder is private, `npm run lint:boundaries` enforces it. Read before adding a module or importing one.
 - `SDLC.md` — ticket lifecycle, the label state machine, the QA gate, the validation gate. Read when moving a ticket or a PR through the process.
 

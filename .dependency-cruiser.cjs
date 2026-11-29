@@ -108,7 +108,7 @@ module.exports = {
         "Server-only helpers (Supabase admin, OpenRouter, retention, observability) carry secrets/Node APIs and must never be bundled into client React components. Access them through API routes. The retention module is named here as a whole with its PURE entry point (state.ts) exempted: a client island may render the Retention sentences, but nothing that touches the database or builds a Response may cross into a bundle.",
       from: { path: "^src/components/.+\\.(tsx|jsx)$" },
       to: {
-        path: "^src/lib/(supabase|openrouter|account-retention|observability)\\.ts$|^src/modules/retention/",
+        path: "^src/lib/(supabase|openrouter|observability)\\.ts$|^src/modules/retention/",
         pathNot: "^src/modules/retention/state\\.ts$",
       },
     },

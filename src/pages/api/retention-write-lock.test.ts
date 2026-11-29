@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@/lib/supabase";
 
 // Real route handlers under test — imported directly (not stand-ins) so a future
-// write route that forgets readOnlyGuard would surface here the moment it is
+// write route that forgets the Retention write-lock would surface here the moment it is
 // added to the table below (manual check 3.3).
 import { POST as cardsPost } from "@/pages/api/cards";
 import { PATCH as cardPatch, DELETE as cardDelete } from "@/pages/api/cards/[id]";
@@ -14,7 +14,7 @@ import { POST as cancelPost } from "@/pages/api/account/cancel";
 import { POST as deletePost } from "@/pages/api/account/delete";
 
 // R4 retention write-lock (hermetic). The lock is a PURE function of
-// locals.isReadOnly (account-retention.readOnlyGuard runs before any DB call),
+// locals.isReadOnly (the module's writeLockRefusal runs before any DB call),
 // so this needs no real DB: drive every mutating route directly with faked
 // locals and a recording client, and assert (1) read-only -> 403 + the mutating
 // client methods were never invoked, (2) writable -> the route proceeds past the

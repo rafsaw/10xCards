@@ -29,7 +29,7 @@ Per `CLAUDE.md` → Code review rules: do not approve a change only because test
 
 ### Account retention / read-only state (blocker)
 
-- Mutating endpoints must call `readOnlyGuard(context.locals)` (`src/lib/account-retention.ts`) before writing, and return its response when it is truthy. An account pending deletion is read-only; a new write path that skips the guard reopens the hole.
+- Mutating endpoints must call `writeLockRefusal(context.locals.isReadOnly)` (`src/modules/retention/state.ts`) before writing, and return its result as a 403 when it is non-`null`. An account pending deletion is read-only; a new write path that skips the lock reopens the hole.
 - The middleware's retention lookup **fails closed** (a DB error sets `isReadOnly = true`). Any change that turns that into fail-open is a blocker.
 
 ### Input validation (major)

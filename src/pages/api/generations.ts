@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { OPENROUTER_API_KEY, OPENROUTER_MODEL } from "astro:env/server";
 import { createClient } from "@/lib/supabase";
-import { readOnlyGuard } from "@/lib/account-retention";
+import { writeLockRefusal } from "@/modules/retention/state";
 import { canonicalizeTag, parseTag } from "@/lib/card-tag";
 import { generateCandidateCards, OpenRouterError } from "@/lib/openrouter";
 
@@ -22,8 +22,8 @@ export const POST: APIRoute = async (context) => {
     return json({ error: "unauthorized", message: "Login required." }, 401);
   }
 
-  const readOnly = readOnlyGuard(context.locals);
-  if (readOnly) return readOnly;
+  const refusal = writeLockRefusal(context.locals.isReadOnly);
+  if (refusal) return json(refusal, 403);
 
   if (!OPENROUTER_API_KEY || !OPENROUTER_MODEL) {
     return json({ error: "ai_unconfigured", message: "AI generation is not configured." }, 503);

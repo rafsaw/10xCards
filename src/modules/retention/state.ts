@@ -62,6 +62,38 @@ export function writeLockSentence(action: string): string {
 }
 
 /**
+ * Why a write was refused, as a body a caller can serialise verbatim.
+ *
+ * `error` is the identifier clients branch on; `message` is the same sentence the
+ * screens show, so a 403 body and a screen's gate cannot drift.
+ */
+export interface WriteLockRefusal {
+  error: "account_read_only";
+  message: string;
+}
+
+/**
+ * The write-lock decision: `null` when the account may be written to, a refusal when
+ * Retention has made it read-only.
+ *
+ * Takes the flag rather than `App.Locals` so the rule stays a pure function of the
+ * one fact it depends on, and no status code and no `Response` crosses the seam.
+ * The caller pairs this with its own `json` helper and the 403 — HTTP stays outside
+ * the module, which is what keeps this testable without a server runtime and keeps
+ * the module from holding two conventions at once.
+ *
+ * Public because every mutating endpoint enters here (six today, via a two-line
+ * couplet) and because the module's hermetic suite asserts the refusal's identifier
+ * and message, which nothing could reach while they were built inside a `Response`.
+ */
+export function writeLockRefusal(isReadOnly: boolean): WriteLockRefusal | null {
+  if (!isReadOnly) {
+    return null;
+  }
+  return { error: "account_read_only", message: writeLockSentence("make changes") };
+}
+
+/**
  * What deleting the account will mean, on the settings screen's danger zone.
  *
  * The window length is interpolated rather than written out: this sentence and the
