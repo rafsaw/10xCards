@@ -35,7 +35,7 @@ if (!front) throw new Error("marker not set");
 await page.getByRole("textbox", { name: "Front" }).fill(front);
 ```
 
-Request bodies arrive as `unknown` and are narrowed by hand — `asNonEmptyString` in `src/pages/api/cards.ts` is the reference pattern. There is no schema-validation library in this project; do not introduce one in passing.
+Request bodies arrive as `unknown` and are narrowed by hand — `asNonEmptyString` in `src/pages/api/cards.ts` is the reference pattern.
 
 ## Say what is true, not what is reassuring
 
@@ -59,25 +59,12 @@ When a literal appears in both the code and a test that greps the code, say whic
 
 `src/modules/*` are deep modules: a lot of behaviour behind a small interface, where the interface is the module's **entry points** — the files at the module root — and anything in a subfolder is implementation. `npm run lint:boundaries` (dependency-cruiser, a CI step next to `lint`) errors on a deep import, and `src/modules/README.md` states the four rules. Three things it cannot decide are left here.
 
-**The blind spot is `.astro`.** dependency-cruiser follows the TypeScript graph only, so an import written in frontmatter is invisible to it — a page can reach into `lib/` and the gate stays green.
-
-```astro
----
-import { loadDashboardView } from "@/modules/dashboard-view"; // an entry point
-import { fetchCounts } from "@/modules/dashboard-view/lib/counts"; // a finding, and no check will say so
----
-```
-
-`src/components/dashboard/dashboard-paper.test.ts` greps `dashboard.astro` for exactly this. A page that grows a second such import wants its own guard, not a reviewer who remembers.
+**The blind spot is `.astro`.** dependency-cruiser follows the TypeScript graph only, so a deep import written in frontmatter — `@/modules/dashboard-view/lib/counts` — is a finding the gate stays green on. Pending: an ESLint `no-restricted-imports` rule over `**/*.astro`, which retires this paragraph.
 
 **Widening the interface is a decision, not a convenience.** Exporting from a root file so one outsider can reach it is how a deep module becomes a shallow one, and the gate reads it as compliant because it is. Ask what the caller actually needs: usually the answer is more behaviour behind the existing call, not another export. `dashboard-view` has three entry points and each has a stated second caller — `client.ts`'s is the real-RLS integration suite, which cannot inject a scoped client any other way. A root file that exists for one call site, or a barrel that re-exports a subtree, is the finding.
 
-**A page asks the module, not the database.** Once a module owns a feature's data, the page that renders it stops importing `@/lib/supabase`: it hands over what only a request has — `Astro.request.headers`, `Astro.cookies` — and the module builds its own client. `dashboard.astro` is the worked example; `loadDashboardView` takes the request, and the frontmatter contains no `createClient` call, no query builder and no state machine. The point is reach, not tidiness: an `.astro` frontmatter is the one place in this repo no test can execute, so a client constructed there takes its `null`-when-unconfigured branch out of every suite.
-
-This is scoped to features a module already owns. `generate.astro`, `library.astro` and `review.astro` still build their own clients and that is not a finding — they have no module yet. It becomes one the moment their data moves behind one and the import stays.
+**A page asks the module, not the database.** Once a module owns a feature's data, the page that renders it stops importing `@/lib/supabase`: it hands over what only a request has — `Astro.request.headers`, `Astro.cookies` — and the module builds its own client (`dashboard.astro` is the worked example). The point is reach, not tidiness: an `.astro` frontmatter is the one place in this repo no test can execute, so a client constructed there takes its `null`-when-unconfigured branch out of every suite. Scoped to features a module already owns — `generate.astro`, `library.astro` and `review.astro` have no module yet, and that is not a finding until their data moves behind one and the import stays.
 
 ## Match the surrounding file
 
-The file wins on anything local to it: naming, the shape of a helper, how errors are threaded. A diff that is internally consistent and locally conventional is better than one that is globally tidy and reads as an import from another codebase.
-
-This never overrides a rule above it. Where a file contradicts one of those, the rule wins and the file is what to fix — a long migration header does not license the next long migration header. Fix it in the same diff when it is the file you are already touching, and raise it as a finding when it is not.
+The file wins on anything local to it — naming, the shape of a helper, how errors are threaded — but never over a rule above it. Where a file contradicts one of those, the rule wins and the file is what to fix: a long migration header does not license the next long migration header. Fix it in the same diff when it is the file you are already touching, and raise it as a finding when it is not.
