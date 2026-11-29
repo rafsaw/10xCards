@@ -6,7 +6,7 @@ import {
   librarySentence,
   resolveDashboardState,
   type DashboardInput,
-} from "@/lib/dashboard-state";
+} from "../state";
 
 // Oracle discipline: every expectation below is written out by hand from the state
 // matrix and acceptance criteria in

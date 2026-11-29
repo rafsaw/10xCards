@@ -45,6 +45,12 @@ jobs:
 
       - run: npm run lint
 
+      # Module boundaries (src/modules/README.md): entry points only, no deep
+      # imports into a module's subfolders, no cycles. Separate from `lint`
+      # because it is a graph check, not an ESLint pass — and because it is the
+      # only check that sees a deep import at all.
+      - run: npm run lint:boundaries
+
       - run: npm run build
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
