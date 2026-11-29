@@ -72,6 +72,18 @@ const astroConfig = tseslint.config({
   },
 });
 
+// Repo tooling in scripts/ runs on Node, not in the browser or the Worker, and
+// talks to the developer on stdout. Give it Node globals and let it log.
+const nodeScriptsConfig = tseslint.config({
+  files: ["scripts/**/*.{js,mjs}"],
+  languageOptions: {
+    globals: { process: "readonly", console: "readonly" },
+  },
+  rules: {
+    "no-console": "off",
+  },
+});
+
 export default tseslint.config(
   includeIgnoreFile(gitignorePath),
   // Claude Code agent tooling (hooks, skills, commands) in .claude/ and .agents/ is not application
@@ -90,5 +102,6 @@ export default tseslint.config(
   eslintPluginAstro.configs["flat/recommended"],
   ...eslintPluginAstro.configs["flat/jsx-a11y-recommended"],
   astroConfig,
+  nodeScriptsConfig,
   eslintPluginPrettier,
 );
