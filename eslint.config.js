@@ -74,7 +74,7 @@ const astroConfig = tseslint.config({
 
 export default tseslint.config(
   includeIgnoreFile(gitignorePath),
-  // Claude Code agent tooling (hooks, skills, commands) in .claude/ and .agents/ is not application source
+  // Claude Code agent tooling (hooks, skills, commands) in .claude/ and .agents/ is not application
   // source and is not part of any tsconfig project — exclude it from the
   // type-checked lint pass. `**/.claude/**` so nested package dirs (e.g.
   // packages/code-reviewer/.claude/**) are covered too.
