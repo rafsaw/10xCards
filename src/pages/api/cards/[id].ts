@@ -1,6 +1,4 @@
-import type { APIRoute } from "astro";
-import { createClient } from "@/lib/supabase";
-import { readOnlyGuard } from "@/lib/account-retention";
+import { json, lockedDuringRetention } from "@/lib/api-route";
 import { canonicalizeTag, parseTag } from "@/lib/card-tag";
 
 // No generated Supabase types in this codebase; narrow the .select() result
@@ -9,33 +7,13 @@ interface CardId {
   id: string;
 }
 
-function json(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
 function asNonEmptyString(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
 
-export const PATCH: APIRoute = async (context) => {
-  const user = context.locals.user;
-  if (!user) {
-    return json({ error: "unauthorized", message: "Login required." }, 401);
-  }
-
-  const readOnly = readOnlyGuard(context.locals);
-  if (readOnly) return readOnly;
-
-  const supabase = createClient(context.request.headers, context.cookies);
-  if (!supabase) {
-    return json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503);
-  }
-
+export const PATCH = lockedDuringRetention(async (_user, supabase, context) => {
   const id = context.params.id;
   if (!id) {
     return json({ error: "bad_request", message: "Card id is required." }, 400);
@@ -91,22 +69,9 @@ export const PATCH: APIRoute = async (context) => {
   }
 
   return json({ id: data[0].id }, 200);
-};
+});
 
-export const DELETE: APIRoute = async (context) => {
-  const user = context.locals.user;
-  if (!user) {
-    return json({ error: "unauthorized", message: "Login required." }, 401);
-  }
-
-  const readOnly = readOnlyGuard(context.locals);
-  if (readOnly) return readOnly;
-
-  const supabase = createClient(context.request.headers, context.cookies);
-  if (!supabase) {
-    return json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503);
-  }
-
+export const DELETE = lockedDuringRetention(async (_user, supabase, context) => {
   const id = context.params.id;
   if (!id) {
     return json({ error: "bad_request", message: "Card id is required." }, 400);
@@ -131,4 +96,4 @@ export const DELETE: APIRoute = async (context) => {
   }
 
   return json({ ok: true }, 200);
-};
+});

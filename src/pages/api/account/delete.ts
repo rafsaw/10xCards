@@ -1,59 +1,27 @@
-import type { APIRoute } from "astro";
-import { createClient } from "@/lib/supabase";
+import { exemptFromRetentionLock, json } from "@/lib/api-route";
+import { requestAccountDeletion } from "@/modules/retention/client";
 
-const RETENTION_DAYS = 30;
+// Request account deletion (FR-016): place the account into the Retention state,
+// whose length the Retention module owns. Built from `exemptFromRetentionLock`, the
+// lifecycle exemption whose reason lives at that entry point in `@/lib/api-route`;
+// here it means a user already under Retention can re-request, which is the no-op
+// below. The user stays logged in, but the next navigation computes isReadOnly=true
+// from the now-present request row.
+export const POST = exemptFromRetentionLock(async (user, supabase) => {
+  // The Retention module owns the window, what a repeat request means, and the
+  // table it is recorded in. All that is left here is the status code.
+  const result = await requestAccountDeletion({ supabase, userId: user.id, now: new Date() });
 
-function json(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-// Request account deletion (FR-016): place the account into the 30-day retention
-// state. Does NOT call the read-only guard — a pending user re-requesting is a
-// no-op that returns the existing window. The user stays logged in but the next
-// navigation computes isReadOnly=true from the now-present request row.
-export const POST: APIRoute = async (context) => {
-  const user = context.locals.user;
-  if (!user) {
-    return json({ error: "unauthorized", message: "Login required." }, 401);
+  switch (result.kind) {
+    case "created":
+      return json({ ok: true, retention_until: result.retentionUntil }, 201);
+    case "already-pending":
+      // 200, not 201: nothing was created, and the window is the one the user
+      // already had. Re-requesting must never cost them days.
+      return json({ ok: true, retention_until: result.retentionUntil }, 200);
+    case "window-unreadable":
+      return json({ error: "db_error", message: "Could not read your deletion request." }, 500);
+    case "not-started":
+      return json({ error: "db_error", message: "Could not request account deletion." }, 500);
   }
-
-  const supabase = createClient(context.request.headers, context.cookies);
-  if (!supabase) {
-    return json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503);
-  }
-
-  const now = new Date();
-  const retentionUntil = new Date(now.getTime() + RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
-
-  // Insert-or-select (NOT upsert): a plain upsert would move the window on every
-  // re-request. RLS allows the owner to insert their own row.
-  const { data, error } = await supabase
-    .from("account_deletion_requests")
-    .insert({ user_id: user.id, requested_at: now.toISOString(), retention_until: retentionUntil })
-    .select("retention_until")
-    .single()
-    .overrideTypes<{ retention_until: string }, { merge: false }>();
-
-  if (error) {
-    // Duplicate key (Postgres 23505) — already pending. Return the existing
-    // window unchanged; never overwrite requested_at / retention_until.
-    if (error.code === "23505") {
-      const { data: existing, error: selectError } = await supabase
-        .from("account_deletion_requests")
-        .select("retention_until")
-        .eq("user_id", user.id)
-        .single()
-        .overrideTypes<{ retention_until: string }, { merge: false }>();
-      if (selectError) {
-        return json({ error: "db_error", message: "Could not read your deletion request." }, 500);
-      }
-      return json({ ok: true, retention_until: existing.retention_until }, 200);
-    }
-    return json({ error: "db_error", message: "Could not request account deletion." }, 500);
-  }
-
-  return json({ ok: true, retention_until: data.retention_until }, 201);
-};
+});

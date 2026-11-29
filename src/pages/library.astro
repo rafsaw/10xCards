@@ -11,6 +11,7 @@ import { LibraryEmpty } from "@/components/library/LibraryEmpty";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
+import { writeLockSentence } from "@/modules/retention/state";
 
 const supabase = createClient(Astro.request.headers, Astro.cookies);
 const { isReadOnly } = Astro.locals;
@@ -98,9 +99,7 @@ const hasNext = effectivePage < totalPages;
       <Section title="Create a card">
         {
           isReadOnly ? (
-            <Notice variant="warning">
-              Your account is pending deletion and is read-only. Cancel the deletion to create cards.
-            </Notice>
+            <Notice variant="warning">{writeLockSentence("create cards")}</Notice>
           ) : (
             <CreateCardForm client:load tags={tags} />
           )

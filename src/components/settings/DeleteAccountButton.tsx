@@ -3,6 +3,7 @@ import { Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/Notice";
 import { parseErrorBody } from "@/lib/parse-error";
+import { deleteAccountConfirmation } from "@/modules/retention/state";
 
 interface DeleteError {
   code: string;
@@ -24,11 +25,7 @@ export default function DeleteAccountButton() {
   const [error, setError] = useState<DeleteError | null>(null);
 
   async function handleDelete() {
-    if (
-      !window.confirm(
-        "Delete your account? You'll have 30 days to cancel by logging in, after which all your cards are permanently deleted.",
-      )
-    ) {
+    if (!window.confirm(deleteAccountConfirmation())) {
       return;
     }
     setPending(true);

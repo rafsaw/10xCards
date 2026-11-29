@@ -29,7 +29,9 @@ Per `CLAUDE.md` → Code review rules: do not approve a change only because test
 
 ### Account retention / read-only state (blocker)
 
-- Mutating endpoints must call `readOnlyGuard(context.locals)` (`src/lib/account-retention.ts`) before writing, and return its response when it is truthy. An account pending deletion is read-only; a new write path that skips the guard reopens the hole.
+- Mutating endpoints must be built from `lockedDuringRetention` (`src/lib/api-route.ts`), which applies the write-lock before it builds a database client. An account pending deletion is read-only; a new write path that is not built from that entry point reopens the hole. An endpoint that must keep working during Retention declares that by using `exemptFromRetentionLock` — only the two lifecycle routes qualify, because refusing them would trap the user. `src/pages/api/route-entry-points.test.ts` sweeps for this: every endpoint it finds by walking the tree must come from one of the two entry points, with only the three auth routes named as exempt.
+- `src/pages/api/generations.ts` is built from `lockedDuringRetention` with `{ buildsOwnClient: true }`: it surrenders the user null-check and the write-lock, and keeps only its own `createClient` call. Still the locked entry point, still 403 before anything else. The reason is written at the top of that endpoint and nowhere else; read it there before asking for this to be "made consistent", which is the wrong change.
+- The two deletion-lifecycle routes, `src/pages/api/account/delete.ts` and `cancel.ts`, are built from `exemptFromRetentionLock`, and no third route may join them without an argument made at that entry point in `src/lib/api-route.ts`, where the exemption's reason lives. An `account/*` endpoint that hand-writes a prolog — its own `json` copy, its own `locals.user` null-check, its own `createClient` — is a finding. New code never does this: pick one of the two entry points.
 - The middleware's retention lookup **fails closed** (a DB error sets `isReadOnly = true`). Any change that turns that into fail-open is a blocker.
 
 ### Input validation (major)

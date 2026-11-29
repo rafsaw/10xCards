@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Notice } from "@/components/ui/Notice";
 import ReviewSession from "@/components/review/ReviewSession";
 import type { DueCard } from "@/components/review/ReviewSession";
+import { writeLockSentence } from "@/modules/retention/state";
 
 const supabase = createClient(Astro.request.headers, Astro.cookies);
 const { isReadOnly } = Astro.locals;
@@ -44,9 +45,7 @@ if (supabase) {
       }
       {
         isReadOnly ? (
-          <Notice variant="warning">
-            Your account is pending deletion and is read-only. Cancel the deletion to review cards.
-          </Notice>
+          <Notice variant="warning">{writeLockSentence("review cards")}</Notice>
         ) : (
           <ReviewSession client:load dueCards={dueCards} loadError={loadError} />
         )

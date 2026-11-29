@@ -1,6 +1,4 @@
-import type { APIRoute } from "astro";
-import { createClient } from "@/lib/supabase";
-import { readOnlyGuard } from "@/lib/account-retention";
+import { json, lockedDuringRetention } from "@/lib/api-route";
 import { canonicalizeTag, parseTag } from "@/lib/card-tag";
 
 // Shape returned by the insert .select(). No generated Supabase types in this
@@ -13,33 +11,13 @@ interface SavedCard {
   tag: string | null;
 }
 
-function json(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
 function asNonEmptyString(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
 
-export const POST: APIRoute = async (context) => {
-  const user = context.locals.user;
-  if (!user) {
-    return json({ error: "unauthorized", message: "Login required." }, 401);
-  }
-
-  const readOnly = readOnlyGuard(context.locals);
-  if (readOnly) return readOnly;
-
-  const supabase = createClient(context.request.headers, context.cookies);
-  if (!supabase) {
-    return json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503);
-  }
-
+export const POST = lockedDuringRetention(async (user, supabase, context) => {
   let payload: unknown;
   try {
     payload = await context.request.json();
@@ -92,4 +70,4 @@ export const POST: APIRoute = async (context) => {
   }
 
   return json({ card: data }, 201);
-};
+});

@@ -1,6 +1,4 @@
-import type { APIRoute } from "astro";
-import { createClient } from "@/lib/supabase";
-import { readOnlyGuard } from "@/lib/account-retention";
+import { json, lockedDuringRetention } from "@/lib/api-route";
 
 // Shape returned by the public.finalize_drafts(uuid[], uuid[]) rpc. No generated
 // Supabase types in this codebase, so the loosely-typed rpc result is narrowed
@@ -11,13 +9,6 @@ interface FinalizeResult {
 }
 
 const MAX_SELECTION = 100;
-
-function json(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
 
 function asStringArray(value: unknown): string[] | null {
   if (value === undefined) return [];
@@ -30,20 +21,7 @@ function asStringArray(value: unknown): string[] | null {
   return result;
 }
 
-export const POST: APIRoute = async (context) => {
-  const user = context.locals.user;
-  if (!user) {
-    return json({ error: "unauthorized", message: "Login required." }, 401);
-  }
-
-  const readOnly = readOnlyGuard(context.locals);
-  if (readOnly) return readOnly;
-
-  const supabase = createClient(context.request.headers, context.cookies);
-  if (!supabase) {
-    return json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503);
-  }
-
+export const POST = lockedDuringRetention(async (_user, supabase, context) => {
   let payload: unknown;
   try {
     payload = await context.request.json();
@@ -98,4 +76,4 @@ export const POST: APIRoute = async (context) => {
 
   const row = data?.[0];
   return json({ saved: row?.saved_count ?? 0, discarded: row?.discarded_count ?? 0 }, 200);
-};
+});

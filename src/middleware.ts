@@ -1,5 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
 import { createClient } from "@/lib/supabase";
+import { resolveRetentionState, retentionLocals } from "@/modules/retention/client";
 
 const PROTECTED_ROUTES = ["/dashboard", "/generate", "/review", "/library", "/settings"];
 
@@ -15,29 +16,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.locals.user = null;
   }
 
-  // Retention state: presence of an account_deletion_requests row means the
-  // account is pending deletion and read-only (the invariant — row exists =
-  // pending & cancellable, even past retention_until). PK lookup on user_id.
-  if (context.locals.user && supabase) {
-    const { data: row, error } = await supabase
-      .from("account_deletion_requests")
-      .select("retention_until")
-      .eq("user_id", context.locals.user.id)
-      .maybeSingle<{ retention_until: string }>();
-
-    if (error) {
-      // Fail closed: a transient DB error must not hand a pending user a write
-      // window. Brief read-only during an outage is the accepted cost.
-      context.locals.isReadOnly = true;
-      context.locals.retentionUntil = null;
-    } else {
-      context.locals.isReadOnly = !!row;
-      context.locals.retentionUntil = row?.retention_until ?? null;
-    }
-  } else {
-    context.locals.isReadOnly = false;
-    context.locals.retentionUntil = null;
-  }
+  // Retention state: asked of the module, which owns the table, the invariant
+  // (a row means pending & cancellable, even past retention_until) and the
+  // fail-closed decision. Request-local state keeps its two fields, so the
+  // module's "read-only because unknown" variant is discarded here.
+  const retention = await resolveRetentionState({
+    supabase,
+    userId: context.locals.user?.id ?? null,
+  });
+  const { isReadOnly, retentionUntil } = retentionLocals(retention);
+  context.locals.isReadOnly = isReadOnly;
+  context.locals.retentionUntil = retentionUntil;
 
   if (PROTECTED_ROUTES.some((route) => context.url.pathname.startsWith(route))) {
     if (!context.locals.user) {
