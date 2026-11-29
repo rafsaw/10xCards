@@ -23,3 +23,7 @@ _Avoid_: Study session, quiz
 **Repetition**:
 The number of consecutive successful recalls of a **Card**, not its total number of **Reviews** — Again resets it to 0.
 _Avoid_: Review count, Box, level, stage
+
+**Retention**:
+The period after a user asks for their account to be deleted, during which the account is read-only — **Cards** and **Drafts** can be browsed but not changed, added or put through **Reviews** — and the request can still be withdrawn. It lasts until the account is actually deleted, which may be later than the date the user was shown.
+_Avoid_: Grace period, soft delete, pending deletion, cooling-off
