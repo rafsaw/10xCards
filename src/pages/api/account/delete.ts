@@ -1,7 +1,6 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
-
-const RETENTION_DAYS = 30;
+import { RETENTION_WINDOW_DAYS } from "@/modules/retention/state";
 
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -10,8 +9,8 @@ function json(body: unknown, status: number): Response {
   });
 }
 
-// Request account deletion (FR-016): place the account into the 30-day retention
-// state. Does NOT call the read-only guard — a pending user re-requesting is a
+// Request account deletion (FR-016): place the account into the Retention state,
+// whose length the Retention module owns. Does NOT call the read-only guard — a pending user re-requesting is a
 // no-op that returns the existing window. The user stays logged in but the next
 // navigation computes isReadOnly=true from the now-present request row.
 export const POST: APIRoute = async (context) => {
@@ -26,7 +25,7 @@ export const POST: APIRoute = async (context) => {
   }
 
   const now = new Date();
-  const retentionUntil = new Date(now.getTime() + RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const retentionUntil = new Date(now.getTime() + RETENTION_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
   // Insert-or-select (NOT upsert): a plain upsert would move the window on every
   // re-request. RLS allows the owner to insert their own row.

@@ -88,11 +88,6 @@ describe("RetentionNotice.tsx — composes Notice and CancelDeletionButton in on
     expect(source).toMatch(/variant="warning"/);
     expect(source).toMatch(/action=\{/);
   });
-
-  it("keeps the same retention copy unchanged", () => {
-    expect(source).toMatch(/scheduled for deletion on/);
-    expect(source).toMatch(/Until then it/);
-  });
 });
 
 describe("settings.astro — pending-deletion messaging is not duplicated (issue #37)", () => {

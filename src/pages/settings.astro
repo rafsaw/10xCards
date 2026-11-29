@@ -3,10 +3,9 @@ import Layout from "@/layouts/Layout.astro";
 import { PageHeader } from "@/components/ui/PageHeader";
 import DeleteAccountButton from "@/components/settings/DeleteAccountButton";
 import RetentionNotice from "@/components/settings/RetentionNotice";
-import { formatRetentionDate } from "@/lib/account-retention";
+import { retentionWindowExplanation } from "@/modules/retention/state";
 
 const { user, isReadOnly, retentionUntil } = Astro.locals;
-const formatted = formatRetentionDate(retentionUntil);
 ---
 
 <Layout title="Settings" hideRetentionBanner={isReadOnly}>
@@ -21,13 +20,16 @@ const formatted = formatRetentionDate(retentionUntil);
       <div class="border-border space-y-3 border-t pt-6">
         <div>
           <h2 class="text-title text-destructive font-semibold">Danger zone</h2>
-          <p class="text-muted-foreground mt-1 text-sm">
-            Deleting your account starts a 30-day retention window. During that time your account stays read-only and
-            you can cancel any time. After it elapses, your account and all your cards are permanently deleted.
-          </p>
+          <p class="text-muted-foreground mt-1 text-sm">{retentionWindowExplanation()}</p>
         </div>
 
-        {isReadOnly ? <RetentionNotice client:load formatted={formatted} /> : <DeleteAccountButton client:load />}
+        {
+          isReadOnly ? (
+            <RetentionNotice client:load retentionUntil={retentionUntil} />
+          ) : (
+            <DeleteAccountButton client:load />
+          )
+        }
       </div>
     </div>
   </div>
