@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setupTwoUsers, type TwoUserFixture } from "../../../../test/integration/two-user-fixture";
-import { resolveRetentionState, type RetentionState } from "../client";
+import { resolveRetentionState, withdrawAccountDeletion, type RetentionState } from "../client";
 
 // `resolveRetentionState` against real Postgres and real RLS.
 //
@@ -21,6 +21,10 @@ import { resolveRetentionState, type RetentionState } from "../client";
 // Drop `account_deletion_requests_select_own` and the cross-user read case fails;
 // drop `_delete_own` and the cross-user withdrawal case fails. That is the signal
 // check.
+//
+// The two withdrawal cases go through `withdrawAccountDeletion`, so what is under
+// test is the operation a user's Cancel button actually reaches, not a hand-written
+// delete that resembles it.
 //
 // The fixture seeds cards only, never a deletion request, so each case below
 // inserts its own through the user's own scoped client (which exercises
@@ -95,24 +99,29 @@ describe("resolveRetentionState — real Retention state and cross-user isolatio
   });
 
   it("does not let user B withdraw user A's deletion request", async () => {
-    // Withdrawal is not an operation on this entry point yet (issue #100 adds the
-    // lifecycle). What is asserted is the guarantee that operation will rest on:
-    // a cross-user delete under `_delete_own` matches no row, so A stays pending
-    // when read back THROUGH the module.
-    const { error } = await fx.b.scopedClient().from("account_deletion_requests").delete().eq("user_id", fx.a.id);
-    expect(error).toBeNull();
+    // The adversarial withdrawal: B drives the module's own withdraw operation
+    // against A's id. Under `_delete_own` it matches no row, so PostgREST reports
+    // success — the operation cannot distinguish "nothing of mine to withdraw"
+    // from "not mine", and must not. The guarantee is what comes after: A is
+    // still pending when read back THROUGH the module.
+    expect(await withdrawAccountDeletion({ supabase: fx.b.scopedClient(), userId: fx.a.id })).toEqual({
+      kind: "withdrawn",
+    });
 
     expectPendingUntil(await resolveRetentionState({ supabase: fx.a.scopedClient(), userId: fx.a.id }), ELAPSED);
   });
 
   it("reports a writable account once its owner withdraws the request", async () => {
-    // Runs last: A's own delete succeeds under `_delete_own`, which proves the
+    // Runs last: A's own withdrawal succeeds under `_delete_own`, which proves the
     // writable result above comes from a real empty lookup and not from a
     // permanently blocked one.
     const aClient = fx.a.scopedClient();
-    const { error } = await aClient.from("account_deletion_requests").delete().eq("user_id", fx.a.id);
-    expect(error).toBeNull();
 
+    expect(await withdrawAccountDeletion({ supabase: aClient, userId: fx.a.id })).toEqual({ kind: "withdrawn" });
+    expect(await resolveRetentionState({ supabase: aClient, userId: fx.a.id })).toEqual({ kind: "writable" });
+
+    // And again, with nothing left to withdraw: harmless against a real database.
+    expect(await withdrawAccountDeletion({ supabase: aClient, userId: fx.a.id })).toEqual({ kind: "withdrawn" });
     expect(await resolveRetentionState({ supabase: aClient, userId: fx.a.id })).toEqual({ kind: "writable" });
   });
 });
