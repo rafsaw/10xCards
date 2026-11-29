@@ -6,80 +6,23 @@ import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { createClient } from "@/lib/supabase";
-import {
-  alsoWaitingSentence,
-  draftsWaitingSentence,
-  dueSentence,
-  librarySentence,
-  resolveDashboardState,
-} from "@/lib/dashboard-state";
+import { alsoWaitingSentence, draftsWaitingSentence, dueSentence } from "@/lib/dashboard-state";
+import { loadDashboardView } from "@/lib/dashboard-view";
 
 // The dashboard answers "what should I do now?" from three counts the app already
-// gathers elsewhere. All three resolve on the server before the first byte reaches
-// the browser (`output: "server"`), so there is deliberately no loading state, no
-// skeleton and no `client:` island here — if a count ever feels slow, the fix is the
-// query, not a placeholder.
+// gathers elsewhere. Which counts, how they fail and what the page should say about
+// them all live behind `loadDashboardView` (src/lib/dashboard-view.ts), where they
+// are unit- and integration-tested; this file only renders what comes back.
 //
-// No `user_id` filter on any query: row-level security scopes every read to the
-// signed-in user in the database. Verified for this change against
-// supabase/migrations/20260527150510_cards_and_account_deletion.sql:36-40 —
-// `enable row level security` plus `cards_select_own … using ((select auth.uid()) = user_id)`,
-// the only SELECT policy on the table — reached through the app's single anon-key
-// client (src/lib/supabase.ts), whose `authenticated` role does not own the table and
-// so cannot bypass the policy. `head: true` sends no rows over the wire, only the count.
-const supabase = createClient(Astro.request.headers, Astro.cookies);
-const { isReadOnly } = Astro.locals;
-
-let dueCount = 0;
-let draftCount = 0;
-let libraryCount = 0;
-let loadError = false;
-
-if (supabase) {
-  const nowIso = new Date().toISOString();
-
-  // The catch matters: PostgREST problems come back as `{ error }` and are handled
-  // below, but a transport-level failure (DNS, TLS, a dropped connection to
-  // Supabase) *throws*. Uncaught, that would turn the page every login lands on
-  // into a 500 — strictly worse than the error state this screen was designed to
-  // show, which keeps review, generate and library reachable.
-  try {
-    // Same predicates as the pages that own each of these numbers: review.astro for
-    // due cards, generate.astro for drafts, library.astro for the saved deck.
-    const [due, drafts, library] = await Promise.all([
-      supabase
-        .from("cards")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "saved")
-        .lte("next_due_at", nowIso),
-      supabase.from("cards").select("id", { count: "exact", head: true }).eq("status", "draft"),
-      supabase.from("cards").select("id", { count: "exact", head: true }).eq("status", "saved"),
-    ]);
-
-    // Never render a zero that came from a failed query: "0 cards are due for review"
-    // after a failed count is a lie that stops someone from studying.
-    if (due.error || drafts.error || library.error) {
-      loadError = true;
-    } else {
-      dueCount = due.count ?? 0;
-      draftCount = drafts.count ?? 0;
-      libraryCount = library.count ?? 0;
-    }
-  } catch {
-    loadError = true;
-  }
-}
-
-const state = resolveDashboardState({
-  configured: supabase !== null,
-  loadError,
-  isReadOnly,
-  dueCount,
-  draftCount,
-  libraryCount,
+// All of it resolves on the server before the first byte reaches the browser
+// (`output: "server"`), so there is deliberately no loading state, no skeleton and no
+// `client:` island here — if a count ever feels slow, the fix is the query, not a
+// placeholder.
+const { state, libraryText } = await loadDashboardView({
+  supabase: createClient(Astro.request.headers, Astro.cookies),
+  isReadOnly: Astro.locals.isReadOnly,
+  now: new Date(),
 });
-
-const libraryText = "libraryCount" in state && state.libraryCount !== null ? librarySentence(state.libraryCount) : null;
 
 // Two tiers, and only two, after the UX review of PR #31 (findings 1 and 2). The
 // review measured every section rendering at an identical 20px/600 heading inside an

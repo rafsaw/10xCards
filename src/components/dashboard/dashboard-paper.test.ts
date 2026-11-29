@@ -388,36 +388,66 @@ describe("AC16 — the PR #31 reasoning survives its expression being replaced",
   });
 });
 
-describe("the data layer is frozen — this increment rewrote markup only", () => {
+/**
+ * These began life as freeze guards for the Paper migration, asserting the data layer
+ * survived verbatim *inside* `dashboard.astro`. It has since moved behind
+ * `loadDashboardView` (src/lib/dashboard-view.ts) so it can be tested rather than
+ * grepped — see src/lib/dashboard-view.test.ts and
+ * src/lib/dashboard-view.integration.test.ts, which exercise every one of these facts
+ * against a recording fake and against real RLS.
+ *
+ * What a grep is still the right tool for is the thing those tests cannot see: that
+ * the frontmatter stays a thin caller. Logic that drifts back into an .astro
+ * frontmatter becomes unreachable by any test in this repo, which is what motivated
+ * the extraction — so these guards now point at the seam.
+ */
+describe("the data layer lives behind loadDashboardView, not in the frontmatter", () => {
+  const view = readFileSync(join(SRC_DIR, "lib", "dashboard-view.ts"), "utf8");
+
   it("the three count queries survive verbatim, head: true included", () => {
-    expect(page).toMatch(
+    expect(view).toMatch(
       /\.from\("cards"\)\s*\n\s*\.select\("id", \{ count: "exact", head: true \}\)\s*\n\s*\.eq\("status", "saved"\)\s*\n\s*\.lte\("next_due_at", nowIso\)/,
     );
-    expect(page).toMatch(
+    expect(view).toMatch(
       /supabase\.from\("cards"\)\.select\("id", \{ count: "exact", head: true \}\)\.eq\("status", "draft"\)/,
     );
-    expect(page).toMatch(
+    expect(view).toMatch(
       /supabase\.from\("cards"\)\.select\("id", \{ count: "exact", head: true \}\)\.eq\("status", "saved"\)/,
     );
     // Three queries, three head-only counts. The fourth occurrence in the file is the
-    // frontmatter comment explaining what `head: true` buys, so the select recipe is
-    // what is counted rather than the bare words.
-    expect((page.match(/count: "exact", head: true/g) ?? []).length).toBe(3);
+    // comment explaining what `head: true` buys, so the select recipe is what is
+    // counted rather than the bare words.
+    expect((view.match(/count: "exact", head: true/g) ?? []).length).toBe(3);
   });
 
   it("the Promise.all, the try/catch and the never-render-a-zero rule survive", () => {
-    expect(page).toMatch(/const \[due, drafts, library\] = await Promise\.all\(\[/);
-    expect(page).toMatch(/\} catch \{\s*\n\s*loadError = true;\s*\n\s*\}/);
-    expect(page).toMatch(/if \(due\.error \|\| drafts\.error \|\| library\.error\) \{\s*\n\s*loadError = true;/);
+    expect(view).toMatch(/const \[due, drafts, library\] = await Promise\.all\(\[/);
+    expect(view).toMatch(/\} catch \{\s*\n\s*return \{ ok: false \};\s*\n\s*\}/);
+    expect(view).toMatch(/if \(due\.error \|\| drafts\.error \|\| library\.error\) return \{ ok: false \};/);
   });
 
   it("resolveDashboardState is still what decides which state renders", () => {
-    expect(page).toMatch(
-      /const state = resolveDashboardState\(\{\s*\n\s*configured: supabase !== null,\s*\n\s*loadError,\s*\n\s*isReadOnly,\s*\n\s*dueCount,\s*\n\s*draftCount,\s*\n\s*libraryCount,\s*\n\s*\}\);/,
-    );
-    expect(page).toMatch(
-      /const libraryText = "libraryCount" in state && state\.libraryCount !== null \? librarySentence\(state\.libraryCount\) : null;/,
-    );
+    expect(view).toMatch(/const state = resolveDashboardState\(\{\s*\n\s*configured: supabase !== null,/);
+    expect(view).toMatch(/librarySentence\(count\)/);
+  });
+
+  it("the page's frontmatter queries nothing and decides nothing itself", () => {
+    const frontmatter = page.split(/^---$/m)[1] ?? "";
+
+    // One call, destructured straight into the two things the template reads.
+    expect(frontmatter).toMatch(/const \{ state, libraryText \} = await loadDashboardView\(\{/);
+    // No Supabase query builder, no state machine, no error bookkeeping in a file no
+    // test can execute.
+    expect(frontmatter).not.toMatch(/\.from\("cards"\)/);
+    expect(frontmatter).not.toMatch(/Promise\.all/);
+    expect(frontmatter).not.toMatch(/loadError/);
+    expect(frontmatter).not.toMatch(/resolveDashboardState/);
+    expect(frontmatter).not.toMatch(/librarySentence/);
+  });
+
+  it("the clock is passed in, never read inside the module", () => {
+    expect(page).toMatch(/now: new Date\(\)/);
+    expect(view).not.toMatch(/new Date\(\)/);
   });
 });
 
