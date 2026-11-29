@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveRetentionState, retentionLocals } from "../client";
+import { requestAccountDeletion, resolveRetentionState, retentionLocals, withdrawAccountDeletion } from "../client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
@@ -15,6 +15,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * What only a real database can answer — that the row really is invisible across
  * users — is in `client.integration.test.ts`.
  */
+
+/** A PostgREST single-row result, as the lifecycle chains resolve it. */
+interface PostgrestResult {
+  data: { retention_until: string } | null;
+  error: { code?: string; message: string } | null;
+}
 
 interface MaybeSingleResult {
   data: { retention_until: string } | null;
@@ -119,5 +125,181 @@ describe("retentionLocals", () => {
 
   it("leaves a writable account unlocked with no date", () => {
     expect(retentionLocals({ kind: "writable" })).toEqual({ isReadOnly: false, retentionUntil: null });
+  });
+});
+
+/**
+ * A recording fake for the lifecycle operations.
+ *
+ * The chains those operations ask for are not the one `resolveRetentionState`
+ * asks for — an insert with a returning select, a follow-up select, and a bare
+ * delete whose tail is awaited directly — so this fake is separate rather than a
+ * widening of the one above. It records the table, the inserted row and the
+ * filters, and resolves whichever tail the case under test cares about.
+ */
+function lifecycleClient(results: {
+  insert?: PostgrestResult | (() => never);
+  select?: PostgrestResult;
+  remove?: { error: { message: string } | null };
+}) {
+  const calls = {
+    from: [] as string[],
+    inserted: [] as Record<string, unknown>[],
+    eq: [] as [string, unknown][],
+    deletes: 0,
+  };
+
+  function tail(resolved: unknown): Record<string, unknown> {
+    const chain: Record<string, unknown> = {};
+    chain.select = vi.fn(() => chain);
+    chain.eq = vi.fn((column: string, value: unknown) => {
+      calls.eq.push([column, value]);
+      return chain;
+    });
+    chain.single = vi.fn(() => Promise.resolve(resolved));
+    chain.then = (onFulfilled: (value: unknown) => unknown) => Promise.resolve(resolved).then(onFulfilled);
+    return chain;
+  }
+
+  const table = {
+    insert: vi.fn((row: Record<string, unknown>) => {
+      calls.inserted.push(row);
+      if (typeof results.insert === "function") {
+        results.insert();
+      }
+      return tail(results.insert ?? { data: null, error: null });
+    }),
+    select: vi.fn(() => tail(results.select ?? { data: null, error: null })),
+    delete: vi.fn(() => {
+      calls.deletes++;
+      return tail(results.remove ?? { error: null });
+    }),
+  };
+
+  const client = {
+    from: vi.fn((table_: string) => {
+      calls.from.push(table_);
+      return table;
+    }),
+  };
+
+  return { client: client as unknown as SupabaseClient, calls };
+}
+
+describe("requestAccountDeletion", () => {
+  it("opens a window RETENTION_WINDOW_DAYS after the clock it was given", async () => {
+    // The arithmetic, against an injected clock — the window is measured from
+    // `now`, and the row records both ends of it.
+    const now = new Date("2026-03-01T08:30:00.000Z");
+    const { client, calls } = lifecycleClient({
+      insert: { data: { retention_until: "2026-03-31T08:30:00.000Z" }, error: null },
+    });
+
+    const result = await requestAccountDeletion({ supabase: client, userId: "user-a", now });
+
+    expect(result).toEqual({ kind: "created", retentionUntil: "2026-03-31T08:30:00.000Z" });
+    expect(calls.from).toEqual(["account_deletion_requests"]);
+    // 30 days after 2026-03-01T08:30Z, worked out independently of the code: March
+    // has 31 days, so the window lands on the 31st at the same time of day.
+    expect(calls.inserted).toEqual([
+      {
+        user_id: "user-a",
+        requested_at: "2026-03-01T08:30:00.000Z",
+        retention_until: "2026-03-31T08:30:00.000Z",
+      },
+    ]);
+  });
+
+  it("returns the window a pending request already has, and does not extend it", async () => {
+    // The promise a user must not lose by repeating themselves. The existing
+    // window was opened a week before the clock below, so an extension would be
+    // visible: it would read 2026-03-31, the date a fresh request would get.
+    const existingWindow = "2026-03-24T08:30:00.000Z";
+    const { client, calls } = lifecycleClient({
+      insert: { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint" } },
+      select: { data: { retention_until: existingWindow }, error: null },
+    });
+
+    const result = await requestAccountDeletion({
+      supabase: client,
+      userId: "user-a",
+      now: new Date("2026-03-01T08:30:00.000Z"),
+    });
+
+    expect(result).toEqual({ kind: "already-pending", retentionUntil: existingWindow });
+    // Read back by primary key, and nothing was written a second time.
+    expect(calls.eq).toEqual([["user_id", "user-a"]]);
+    expect(calls.inserted).toHaveLength(1);
+  });
+
+  it("reports that nothing was started when the insert fails for any other reason", async () => {
+    const { client } = lifecycleClient({ insert: { data: null, error: { message: "connection reset" } } });
+
+    expect(
+      await requestAccountDeletion({ supabase: client, userId: "user-a", now: new Date("2026-03-01T08:30:00.000Z") }),
+    ).toEqual({ kind: "not-started" });
+  });
+
+  it("reports the window unreadable when a request exists but reading it back fails", async () => {
+    // Distinct from `not-started`: a request IS pending, so the caller must not
+    // tell the user that nothing happened. Only the window is missing.
+    const { client } = lifecycleClient({
+      insert: { data: null, error: { code: "23505", message: "duplicate key" } },
+      select: { data: null, error: { message: "connection reset" } },
+    });
+
+    expect(
+      await requestAccountDeletion({ supabase: client, userId: "user-a", now: new Date("2026-03-01T08:30:00.000Z") }),
+    ).toEqual({ kind: "window-unreadable" });
+  });
+
+  it("does not reject when the query throws", async () => {
+    const { client } = lifecycleClient({
+      insert: () => {
+        throw new Error("network down");
+      },
+    });
+
+    await expect(
+      requestAccountDeletion({ supabase: client, userId: "user-a", now: new Date("2026-03-01T08:30:00.000Z") }),
+    ).resolves.toEqual({ kind: "not-started" });
+  });
+});
+
+describe("withdrawAccountDeletion", () => {
+  it("deletes the account's own request row and reports it withdrawn", async () => {
+    const { client, calls } = lifecycleClient({ remove: { error: null } });
+
+    expect(await withdrawAccountDeletion({ supabase: client, userId: "user-a" })).toEqual({ kind: "withdrawn" });
+    expect(calls.from).toEqual(["account_deletion_requests"]);
+    expect(calls.deletes).toBe(1);
+    // Scoped to the one account, which is what row-level security then enforces.
+    expect(calls.eq).toEqual([["user_id", "user-a"]]);
+  });
+
+  it("is harmless when there is no request to withdraw", async () => {
+    // Deleting zero rows is not an error in PostgREST, and withdrawing a request
+    // that does not exist must stay a no-op the caller can answer "ok" to —
+    // idempotency as a property rather than a hope.
+    const { client } = lifecycleClient({ remove: { error: null } });
+
+    expect(await withdrawAccountDeletion({ supabase: client, userId: "nobody" })).toEqual({ kind: "withdrawn" });
+    expect(await withdrawAccountDeletion({ supabase: client, userId: "nobody" })).toEqual({ kind: "withdrawn" });
+  });
+
+  it("reports a failure when the delete errors, and does not reject", async () => {
+    const failing = lifecycleClient({ remove: { error: { message: "connection reset" } } });
+    expect(await withdrawAccountDeletion({ supabase: failing.client, userId: "user-a" })).toEqual({ kind: "failed" });
+
+    const throwing = {
+      from: () => ({
+        delete: () => {
+          throw new Error("network down");
+        },
+      }),
+    } as unknown as SupabaseClient;
+    await expect(withdrawAccountDeletion({ supabase: throwing, userId: "user-a" })).resolves.toEqual({
+      kind: "failed",
+    });
   });
 });
