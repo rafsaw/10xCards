@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
+import { withdrawAccountDeletion } from "@/modules/retention/client";
 
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -23,10 +24,11 @@ export const POST: APIRoute = async (context) => {
     return json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503);
   }
 
-  // RLS scopes the delete to the owner's own row.
-  const { error } = await supabase.from("account_deletion_requests").delete().eq("user_id", user.id);
+  // Withdrawing a request that does not exist is a no-op the module answers
+  // `withdrawn` to, which is what keeps this endpoint idempotent.
+  const result = await withdrawAccountDeletion({ supabase, userId: user.id });
 
-  if (error) {
+  if (result.kind === "failed") {
     return json({ error: "db_error", message: "Could not cancel your deletion request." }, 500);
   }
 
