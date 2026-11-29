@@ -98,6 +98,42 @@ describe("lockedDuringRetention", () => {
   });
 });
 
+describe("lockedDuringRetention, for an endpoint that builds its own client", () => {
+  it("hands the handler the user and the context and builds no client of its own", async () => {
+    vi.mocked(createClient).mockReturnValue(fakeClient);
+    const context = ctx();
+    const handler = vi.fn(() => Promise.resolve(json({ ok: true }, 200)));
+
+    const res = await lockedDuringRetention(handler, { buildsOwnClient: true })(context);
+
+    expect(res.status).toBe(200);
+    expect(handler).toHaveBeenCalledWith({ id: "u1" }, context);
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("still refuses an unauthenticated request and a locked account, with the same bodies", async () => {
+    const handler = vi.fn();
+
+    const unauthenticated = await lockedDuringRetention(handler, { buildsOwnClient: true })(ctx({ user: null }));
+    const locked = await lockedDuringRetention(handler, { buildsOwnClient: true })(ctx({ isReadOnly: true }));
+
+    expect(unauthenticated.status).toBe(401);
+    expect(await unauthenticated.json()).toEqual({ error: "unauthorized", message: "Login required." });
+    expect(locked.status).toBe(403);
+    expect(await locked.json()).toEqual({
+      error: "account_read_only",
+      message: "Your account is pending deletion and is read-only. Cancel the deletion to make changes.",
+    });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("is still the locked entry point as far as the sweep can tell", () => {
+    const route = lockedDuringRetention(() => Promise.resolve(json({}, 200)), { buildsOwnClient: true });
+
+    expect(routeEntryPointKind(route)).toBe("locked");
+  });
+});
+
 describe("exemptFromRetentionLock", () => {
   it("lets a locked account through to the handler, which is the whole point of the name", async () => {
     vi.mocked(createClient).mockReturnValue(fakeClient);

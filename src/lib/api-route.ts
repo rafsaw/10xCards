@@ -50,14 +50,37 @@ export type RouteHandler = (
 ) => Promise<Response>;
 
 /**
+ * What an endpoint writes when it has to build its own database client.
+ *
+ * Same prolog minus the client: the user is known to exist, and the handler is
+ * handed the context so it can call `createClient` itself at the point it needs
+ * one. Exactly one endpoint uses this, and the reason is written where it is used.
+ */
+export type ClientlessRouteHandler = (user: AuthenticatedUser, context: APIContext) => Promise<Response>;
+
+/**
  * An endpoint that must refuse to write while the account is in Retention.
  *
  * The default for anything that mutates. Absorbs the user null-check and its 401,
  * the Retention write-lock and its 403, the client construction and its 503 — in
  * that order, so the lock is applied before a client is ever built.
  */
-export function lockedDuringRetention(handler: RouteHandler): APIRoute {
-  return prolog(handler, { applyWriteLock: true });
+export function lockedDuringRetention(handler: RouteHandler): APIRoute;
+/**
+ * The same entry point, for the one endpoint whose own unconfigured-service refusal
+ * has to run before any database work and therefore cannot accept a client built
+ * above it. It surrenders the user null-check and the write-lock like every other
+ * locked endpoint; only the client step stays in the handler. Opting out is an
+ * argument rather than a third exported name, so this stays one entry point with
+ * one declared meaning: `routeEntryPointKind` still answers `"locked"`.
+ */
+export function lockedDuringRetention(handler: ClientlessRouteHandler, options: { buildsOwnClient: true }): APIRoute;
+export function lockedDuringRetention(
+  handler: RouteHandler | ClientlessRouteHandler,
+  options?: { buildsOwnClient: true },
+): APIRoute {
+  const dispatch = options?.buildsOwnClient ? (handler as ClientlessRouteHandler) : withClient(handler as RouteHandler);
+  return prolog(dispatch, { applyWriteLock: true });
 }
 
 /**
@@ -71,7 +94,7 @@ export function lockedDuringRetention(handler: RouteHandler): APIRoute {
  * an unconfigured database; the write-lock is the only step it drops.
  */
 export function exemptFromRetentionLock(handler: RouteHandler): APIRoute {
-  return prolog(handler, { applyWriteLock: false });
+  return prolog(withClient(handler), { applyWriteLock: false });
 }
 
 /** Which entry point produced a handler. */
@@ -99,7 +122,19 @@ export function routeEntryPointKind(handler: unknown): RouteEntryPointKind | nul
   return mark ?? null;
 }
 
-function prolog(handler: RouteHandler, opts: { applyWriteLock: boolean }): APIRoute {
+/** The client step: build it, refuse with the 503 if unconfigured, then hand it over. */
+function withClient(handler: RouteHandler): ClientlessRouteHandler {
+  return (user, context) => {
+    const supabase = createClient(context.request.headers, context.cookies);
+    if (!supabase) {
+      return Promise.resolve(json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503));
+    }
+
+    return handler(user, supabase, context);
+  };
+}
+
+function prolog(dispatch: ClientlessRouteHandler, opts: { applyWriteLock: boolean }): APIRoute {
   const route: APIRoute = async (context) => {
     const user = context.locals.user;
     if (!user) {
@@ -111,12 +146,7 @@ function prolog(handler: RouteHandler, opts: { applyWriteLock: boolean }): APIRo
       if (refusal) return json(refusal, 403);
     }
 
-    const supabase = createClient(context.request.headers, context.cookies);
-    if (!supabase) {
-      return json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503);
-    }
-
-    return handler(user, supabase, context);
+    return dispatch(user, context);
   };
 
   Object.defineProperty(route, ENTRY_POINT, {
