@@ -30,7 +30,7 @@ Per `CLAUDE.md` → Code review rules: do not approve a change only because test
 ### Account retention / read-only state (blocker)
 
 - Mutating endpoints must be built from `lockedDuringRetention` (`src/lib/api-route.ts`), which applies the write-lock before it builds a database client. An account pending deletion is read-only; a new write path that is not built from that entry point reopens the hole. An endpoint that must keep working during Retention declares that by using `exemptFromRetentionLock` — only the two lifecycle routes qualify, because refusing them would trap the user.
-- Endpoints that have not yet surrendered their whole prolog call `writeLockRefusal(context.locals.isReadOnly)` (`src/modules/retention/state.ts`) directly and return its result as a 403 when it is non-`null`. Same decision, same body; the entry point is the form to prefer in new code.
+- One endpoint has not yet surrendered its whole prolog: `generations.ts` calls `writeLockRefusal(context.locals.isReadOnly)` (`src/modules/retention/state.ts`) directly and returns its result as a 403 when it is non-`null`. Same decision, same body; the entry point is the form to prefer in new code. Both `account/*` lifecycle routes are now built from `exemptFromRetentionLock`, so an `account/*` endpoint holding its own user null-check, client construction or `json` copy is a finding.
 - The middleware's retention lookup **fails closed** (a DB error sets `isReadOnly = true`). Any change that turns that into fail-open is a blocker.
 
 ### Input validation (major)
