@@ -17,7 +17,8 @@
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
-    "dep:check": "depcruise src",
+    "lint:boundaries": "depcruise src",
+    "dep:check": "npm run lint:boundaries",
     "dep:graph": "depcruise src --output-type mermaid"
   },
   "dependencies": {

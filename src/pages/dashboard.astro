@@ -5,21 +5,26 @@ import DashboardNote from "@/components/dashboard/DashboardNote.astro";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { createClient } from "@/lib/supabase";
-import { alsoWaitingSentence, draftsWaitingSentence, dueSentence } from "@/lib/dashboard-state";
-import { loadDashboardView } from "@/lib/dashboard-view";
+import { loadDashboardView } from "@/modules/dashboard-view";
+import { alsoWaitingSentence, draftsWaitingSentence, dueSentence } from "@/modules/dashboard-view/state";
 
 // The dashboard answers "what should I do now?" from three counts the app already
 // gathers elsewhere. Which counts, how they fail and what the page should say about
-// them all live behind `loadDashboardView` (src/lib/dashboard-view.ts), where they
+// them all live behind `loadDashboardView` (src/modules/dashboard-view/), where they
 // are unit- and integration-tested; this file only renders what comes back.
+//
+// This page touches no database and builds no Supabase client: it hands over the two
+// things only a request has — the headers the session is read from and the cookie jar
+// a refreshed one is written to — and the module decides everything else. See
+// src/modules/README.md for why only the module's root files may be imported from here.
 //
 // All of it resolves on the server before the first byte reaches the browser
 // (`output: "server"`), so there is deliberately no loading state, no skeleton and no
 // `client:` island here — if a count ever feels slow, the fix is the query, not a
 // placeholder.
 const { state, libraryText } = await loadDashboardView({
-  supabase: createClient(Astro.request.headers, Astro.cookies),
+  headers: Astro.request.headers,
+  cookies: Astro.cookies,
   isReadOnly: Astro.locals.isReadOnly,
   now: new Date(),
 });

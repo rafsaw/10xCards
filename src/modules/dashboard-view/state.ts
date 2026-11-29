@@ -1,4 +1,9 @@
-// What the dashboard should say, decided as a pure function.
+// Entry point: what the dashboard should say, decided as a pure function.
+//
+// Public because two callers need it: `client.ts` turns counts into a state, and the
+// template reads the sentences straight out of here (`dueSentence` and friends are the
+// page's words, so they belong on the module's surface rather than duplicated in an
+// `.astro` file no test can execute).
 //
 // `/dashboard` answers one question — what should I do now? — from three counts
 // the app already gathers on other pages: cards due for review, drafts awaiting a

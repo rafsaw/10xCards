@@ -71,7 +71,7 @@ build.
 - `npm run test:integration` — Vitest integration suite (`vitest.integration.config.ts`)
 - `npm run test:e2e` — Playwright E2E suite (starts `npm run dev` itself; set `E2E_PORT` to
   override the default port 4321 if something else on your machine already uses it)
-- `npm run dep:check` / `dep:graph` — dependency-cruiser rules and Mermaid graph
+- `npm run lint:boundaries` (alias `dep:check`) / `dep:graph` — dependency-cruiser rules (module boundaries, cycles) and Mermaid graph
 
 ## Project Structure
 
@@ -81,7 +81,7 @@ build.
 │ ├── pages/ # Routes
 │ │ ├── api/ # API endpoints (auth, cards, generations, reviews, account)
 │ │ ├── auth/ # signin / signup / confirm-email
-│ │ └── *.astro # index, dashboard, generate, library, review, settings
+│ │ └── \*.astro # index, dashboard, generate, library, review, settings
 │ ├── components/ # Astro & React components (auth, dashboard, generate,
 │ │ # library, review, settings, ui primitives)
 │ ├── layouts/ # Astro layouts
@@ -98,17 +98,17 @@ build.
 
 ## Routes
 
-| Route                 | Description                                   |
-| --------------------- | --------------------------------------------- |
-| `/`                   | Landing page                                  |
-| `/auth/signin`        | Email/password sign-in                        |
-| `/auth/signup`        | Email/password sign-up                        |
-| `/auth/confirm-email` | Post-signup "check your inbox" page           |
-| `/dashboard`          | Deck overview and entry points                |
-| `/generate`           | Paste source text, review AI card candidates  |
-| `/library`            | Browse, edit, and delete saved cards          |
-| `/review`             | Spaced-repetition review session              |
-| `/settings`           | Account settings, including account deletion  |
+| Route                 | Description                                  |
+| --------------------- | -------------------------------------------- |
+| `/`                   | Landing page                                 |
+| `/auth/signin`        | Email/password sign-in                       |
+| `/auth/signup`        | Email/password sign-up                       |
+| `/auth/confirm-email` | Post-signup "check your inbox" page          |
+| `/dashboard`          | Deck overview and entry points               |
+| `/generate`           | Paste source text, review AI card candidates |
+| `/library`            | Browse, edit, and delete saved cards         |
+| `/review`             | Spaced-repetition review session             |
+| `/settings`           | Account settings, including account deletion |
 
 Everything except `/`, `/auth/*` requires authentication — see `PROTECTED_ROUTES` in
 `src/middleware.ts`.
@@ -119,14 +119,14 @@ Environment variables are declared via Astro's `astro:env` schema (`astro.config
 variables are **server-only secrets** and are never exposed to the client; only `PUBLIC_SENTRY_DSN`
 is a client variable.
 
-| Variable             | Purpose                                                            |
-| -------------------- | ------------------------------------------------------------------ |
-| `SUPABASE_URL`       | Supabase project URL                                               |
-| `SUPABASE_KEY`       | Supabase `anon` public key                                         |
-| `OPENROUTER_API_KEY` | OpenRouter key used for AI card generation                         |
-| `OPENROUTER_MODEL`   | Model id (default `openai/gpt-4o-mini`)                            |
+| Variable             | Purpose                                                             |
+| -------------------- | ------------------------------------------------------------------- |
+| `SUPABASE_URL`       | Supabase project URL                                                |
+| `SUPABASE_KEY`       | Supabase `anon` public key                                          |
+| `OPENROUTER_API_KEY` | OpenRouter key used for AI card generation                          |
+| `OPENROUTER_MODEL`   | Model id (default `openai/gpt-4o-mini`)                             |
 | `PUBLIC_SENTRY_DSN`  | Browser Sentry DSN — **build time** (see [Deployment](#deployment)) |
-| `SENTRY_DSN`         | Worker Sentry DSN — runtime secret                                 |
+| `SENTRY_DSN`         | Worker Sentry DSN — runtime secret                                  |
 
 `.env` is read by Vite/Astro, `.dev.vars` by the Cloudflare `workerd` runtime — keep both in sync
 locally. Never commit real values.
@@ -178,10 +178,10 @@ Error reporting routes through the `reportError` seam (`src/lib/observability.ts
 only, no tracing/logs/metrics. Two variables drive it, and **where you configure each one differs by
 when it is read**. Both may hold the **same** DSN value (Sentry DSNs are publishable).
 
-| Variable | Read when | Where to set it |
-| --- | --- | --- |
+| Variable            | Read when                                                                                     | Where to set it                                                                                                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PUBLIC_SENTRY_DSN` | **Build time** — inlined into the browser bundle by `astro build` (`sentry.client.config.ts`) | The **build environment**, e.g. `.env.production` locally or a CI build variable. **Not** a Cloudflare runtime var — it is baked into the client JS before the Worker ever runs. |
-| `SENTRY_DSN` | **Runtime** — read per request by `withSentry` in the Worker (`sentry.server.config.ts`) | A **Cloudflare Worker secret**: `npx wrangler secret put SENTRY_DSN` (or the dashboard's Variables and Secrets). |
+| `SENTRY_DSN`        | **Runtime** — read per request by `withSentry` in the Worker (`sentry.server.config.ts`)      | A **Cloudflare Worker secret**: `npx wrangler secret put SENTRY_DSN` (or the dashboard's Variables and Secrets).                                                                 |
 
 Leave both unset to disable Sentry (init becomes a no-op). After a production build you can confirm the
 browser DSN was embedded with `grep -r "ingest" dist/client`.

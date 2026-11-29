@@ -1,12 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { loadDashboardView } from "./dashboard-view";
+import { loadDashboardViewWithClient } from "../client";
 
 /**
- * `loadDashboardView` is the dashboard's whole server side behind one call, so these
- * tests cross exactly the seam `dashboard.astro` crosses: a fake client in, a
+ * `loadDashboardViewWithClient` is the dashboard's whole server side behind one call,
+ * so these tests cross the module's `client.ts` entry point — the same seam
+ * `dashboard.astro` crosses one `createClient` call later: a fake client in, a
  * `{ state, libraryText }` out. Nothing here renders a page, and nothing reaches past
- * the interface into the query builder.
+ * an entry point into `lib/` or into the query builder.
  *
  * The fake records every chain call per query so the predicates themselves are
  * asserted — those predicates are the contract shared with review.astro,
@@ -64,11 +65,11 @@ const counts = (due: number | null, draft: number | null, library: number | null
 
 async function view(outcomes: QueryOutcome[], isReadOnly = false) {
   const { client, queries } = fakeClient(outcomes);
-  const result = await loadDashboardView({ supabase: client, isReadOnly, now: NOW });
+  const result = await loadDashboardViewWithClient({ supabase: client, isReadOnly, now: NOW });
   return { ...result, queries };
 }
 
-describe("loadDashboardView — the three queries", () => {
+describe("loadDashboardViewWithClient — the three queries", () => {
   it("issues exactly three head-only exact counts against cards", async () => {
     const { queries } = await view(counts(0, 0, 0));
 
@@ -109,22 +110,22 @@ describe("loadDashboardView — the three queries", () => {
   });
 });
 
-describe("loadDashboardView — no client configured", () => {
+describe("loadDashboardViewWithClient — no client configured", () => {
   it("reports not-configured and never renders a library sentence", async () => {
-    const result = await loadDashboardView({ supabase: null, isReadOnly: false, now: NOW });
+    const result = await loadDashboardViewWithClient({ supabase: null, isReadOnly: false, now: NOW });
 
     expect(result.state).toEqual({ kind: "not-configured" });
     expect(result.libraryText).toBeNull();
   });
 
   it("outranks a read-only account: an operator problem is not a user-facing one", async () => {
-    const result = await loadDashboardView({ supabase: null, isReadOnly: true, now: NOW });
+    const result = await loadDashboardViewWithClient({ supabase: null, isReadOnly: true, now: NOW });
 
     expect(result.state.kind).toBe("not-configured");
   });
 });
 
-describe("loadDashboardView — failure modes", () => {
+describe("loadDashboardViewWithClient — failure modes", () => {
   it.each([
     ["the due count", 0],
     ["the draft count", 1],
@@ -156,7 +157,7 @@ describe("loadDashboardView — failure modes", () => {
   it("never rejects, so the page every login lands on cannot become a 500", async () => {
     const { client } = fakeClient([{ throws: true }, { throws: true }, { throws: true }]);
 
-    await expect(loadDashboardView({ supabase: client, isReadOnly: false, now: NOW })).resolves.toEqual({
+    await expect(loadDashboardViewWithClient({ supabase: client, isReadOnly: false, now: NOW })).resolves.toEqual({
       state: { kind: "error" },
       libraryText: null,
     });
@@ -180,7 +181,7 @@ describe("loadDashboardView — failure modes", () => {
   });
 });
 
-describe("loadDashboardView — the state it leads with", () => {
+describe("loadDashboardViewWithClient — the state it leads with", () => {
   it("leads with review when cards are due, and demotes drafts to a reminder", async () => {
     const { state } = await view(counts(7, 3, 24));
 
@@ -218,7 +219,7 @@ describe("loadDashboardView — the state it leads with", () => {
   });
 });
 
-describe("loadDashboardView — libraryText", () => {
+describe("loadDashboardViewWithClient — libraryText", () => {
   it("writes the count into the sentence, pluralised", async () => {
     expect((await view(counts(0, 0, 24))).libraryText).toBe("Your library holds 24 saved cards.");
     expect((await view(counts(0, 0, 1))).libraryText).toBe("Your library holds 1 saved card.");
