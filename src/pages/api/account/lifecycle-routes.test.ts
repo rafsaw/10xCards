@@ -5,13 +5,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // exported POST, driven with a hand-built context.
 //
 // What this pins is the *prolog*, which both endpoints surrendered to
-// `exemptFromRetentionLock`: the 401 for a request with no user and the 503 for an
-// unconfigured database must survive that move unchanged, and the exemption from the
-// Retention write-lock must be a property of the handler rather than the absence of
-// two lines. `retention-write-lock.test.ts` already proves the consequence of the
-// exemption (neither route answers 403 while the account is read-only); this file
-// proves these two routes were built from the entry point whose NAME declares it, so
-// an endpoint that merely happens to omit the lock cannot pass for a deliberate one.
+// `exemptFromRetentionLock` (that entry point in `@/lib/api-route` states why these
+// two routes are exempt): the 401 for a request with no user and the 503 for an
+// unconfigured database must survive that move unchanged.
+// `retention-write-lock.test.ts` already proves the consequence of the exemption
+// (neither route answers 403 while the account is read-only); this file proves these
+// two routes were built from the entry point whose NAME declares it, so an endpoint
+// that merely happens to omit the lock cannot pass for a deliberate one.
 //
 // Mocking policy (sets §6.2): the DB client factory is the one sanctioned internal
 // mock; astro:env/server is mocked as a framework config edge.

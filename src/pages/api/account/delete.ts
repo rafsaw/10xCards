@@ -2,10 +2,11 @@ import { exemptFromRetentionLock, json } from "@/lib/api-route";
 import { requestAccountDeletion } from "@/modules/retention/client";
 
 // Request account deletion (FR-016): place the account into the Retention state,
-// whose length the Retention module owns. Built from `exemptFromRetentionLock`
-// because a pending user re-requesting is a no-op that returns the existing window.
-// The user stays logged in but the next navigation computes isReadOnly=true from the
-// now-present request row.
+// whose length the Retention module owns. Built from `exemptFromRetentionLock`, the
+// lifecycle exemption whose reason lives at that entry point in `@/lib/api-route`;
+// here it means a user already under Retention can re-request, which is the no-op
+// below. The user stays logged in, but the next navigation computes isReadOnly=true
+// from the now-present request row.
 export const POST = exemptFromRetentionLock(async (user, supabase) => {
   // The Retention module owns the window, what a repeat request means, and the
   // table it is recorded in. All that is left here is the status code.

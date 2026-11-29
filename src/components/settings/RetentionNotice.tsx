@@ -12,8 +12,8 @@ interface RetentionNoticeProps {
 // Source: .ai/specs/briefs/2026-08-24-screen-migration-settings.md
 //
 // The sentence comes from the Retention module's pure entry point, which is the same
-// place RetentionBanner.astro reads it from — the two used to hold separate copies that
-// had drifted on the apostrophe. `state.ts` is pure, so importing it into a client island
+// place RetentionBanner.astro reads it from (`state.ts`'s header records what the two
+// separate copies cost). `state.ts` is pure, so importing it into a client island
 // bundles no server code; the DB-facing entry points stay barred by `no-server-lib-in-client`.
 export default function RetentionNotice({ retentionUntil }: RetentionNoticeProps) {
   const sentence = scheduledDeletionSentence(retentionUntil);

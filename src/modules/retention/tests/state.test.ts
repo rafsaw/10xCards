@@ -14,10 +14,10 @@ import {
  * Oracle discipline: every string below is the sentence the screens render today,
  * copied from the shipped templates (`RetentionBanner.astro`, `settings.astro`,
  * `RetentionNotice.tsx`, `DeleteAccountButton.tsx`, the three screen gates) and not
- * read back off `state.ts`. That direction matters here more than usual: the two
- * copies of the scheduled-deletion sentence had drifted (`it's` vs `it&apos;s`), and
- * the predecessor of these tests regexed a component's source, which is exactly why
- * it could not see the drift.
+ * read back off `state.ts`. That direction matters here more than usual: the
+ * predecessor of these tests regexed a component's source, which is exactly why it
+ * could not see the copies of the scheduled-deletion sentence drift apart
+ * (`state.ts`'s header records that drift).
  */
 
 describe("scheduledDeletionSentence", () => {

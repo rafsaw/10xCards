@@ -54,7 +54,8 @@ export type RouteHandler = (
  *
  * Same prolog minus the client: the user is known to exist, and the handler is
  * handed the context so it can call `createClient` itself at the point it needs
- * one. Exactly one endpoint uses this, and the reason is written where it is used.
+ * one. Exactly one endpoint uses this (`src/pages/api/generations.ts`, which
+ * states why).
  */
 export type ClientlessRouteHandler = (user: AuthenticatedUser, context: APIContext) => Promise<Response>;
 
@@ -67,12 +68,14 @@ export type ClientlessRouteHandler = (user: AuthenticatedUser, context: APIConte
  */
 export function lockedDuringRetention(handler: RouteHandler): APIRoute;
 /**
- * The same entry point, for the one endpoint whose own unconfigured-service refusal
- * has to run before any database work and therefore cannot accept a client built
- * above it. It surrenders the user null-check and the write-lock like every other
- * locked endpoint; only the client step stays in the handler. Opting out is an
- * argument rather than a third exported name, so this stays one entry point with
- * one declared meaning: `routeEntryPointKind` still answers `"locked"`.
+ * The same entry point for a handler that builds its own database client: it
+ * surrenders the user null-check and the write-lock like every other locked
+ * endpoint, and only the client step stays in the handler. Why the one endpoint
+ * that uses this needs it is written at the top of `src/pages/api/generations.ts`.
+ *
+ * Opting out is an argument rather than a third exported name, so this stays one
+ * entry point with one declared meaning: `routeEntryPointKind` still answers
+ * `"locked"`.
  */
 export function lockedDuringRetention(handler: ClientlessRouteHandler, options: { buildsOwnClient: true }): APIRoute;
 export function lockedDuringRetention(
