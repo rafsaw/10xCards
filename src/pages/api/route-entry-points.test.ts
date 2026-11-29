@@ -56,6 +56,23 @@ const EXEMPT = new Set<string>(["auth/signin.ts", "auth/signup.ts", "auth/signou
 /** The method names Astro will serve from a route module (`ALL` is its catch-all). */
 const HTTP_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "ALL"] as const;
 
+/** Which HTTP methods a route module would have Astro serve. */
+function servedMethods(route: Record<string, unknown>): string[] {
+  return HTTP_METHODS.filter((method) => route[method] !== undefined);
+}
+
+/**
+ * The sweep's verdict on one route module: the methods it serves that did NOT come
+ * from a route entry point. Empty means the module passes.
+ *
+ * A function rather than two lines inside the walk, so that the negative case below
+ * exercises the same discovery and the same predicate the real endpoint files are
+ * judged by, instead of a copy of them that could pass while this one rots.
+ */
+function unwrappedMethods(route: Record<string, unknown>): string[] {
+  return servedMethods(route).filter((method) => routeEntryPointKind(route[method]) === null);
+}
+
 /** Recursively collect every file path under `dir`, api-relative and posix-separated. */
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -76,15 +93,26 @@ describe("every endpoint under src/pages/api is built from a route entry point",
     expect(ENDPOINTS.length).toBeGreaterThan(5);
   });
 
+  it("rejects a bare handler that was never wrapped", () => {
+    // The guard on the guard. Every case above is a pass, so a `routeEntryPointKind`
+    // or a `servedMethods` that regressed to always-pass would leave the whole sweep
+    // green and vacuous. This is the one case that must come back as a refusal, and it
+    // goes through the same two functions the walk uses. Declared inline rather than as
+    // a fixture file: anything under `src/pages/api/` is served as a real route.
+    const bareRoute: Record<string, unknown> = { POST: () => Promise.resolve(new Response(null, { status: 204 })) };
+
+    expect(servedMethods(bareRoute)).toEqual(["POST"]);
+    expect(unwrappedMethods(bareRoute)).toEqual(["POST"]);
+  });
+
   it.each(ENDPOINTS)("%s exports only handlers built from a route entry point", async (name, specifier) => {
     const route = (await import(/* @vite-ignore */ specifier)) as Record<string, unknown>;
-    const exported = HTTP_METHODS.filter((method) => route[method] !== undefined);
 
     // An endpoint module that serves no HTTP method is either misnamed or renamed its
     // export, and would be swept vacuously.
-    expect(exported, `${name} exports no HTTP method handler — is it an endpoint?`).not.toEqual([]);
+    expect(servedMethods(route), `${name} exports no HTTP method handler — is it an endpoint?`).not.toEqual([]);
 
-    const unwrapped = exported.filter((method) => routeEntryPointKind(route[method]) === null);
+    const unwrapped = unwrappedMethods(route);
     expect(
       unwrapped,
       `${name} exports ${unwrapped.join(", ")} without a route entry point. Wrap the handler in ` +
