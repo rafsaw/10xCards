@@ -82,9 +82,10 @@ export interface WriteLockRefusal {
  * the module, which is what keeps this testable without a server runtime and keeps
  * the module from holding two conventions at once.
  *
- * Public because every mutating endpoint enters here (six today, via a two-line
- * couplet) and because the module's hermetic suite asserts the refusal's identifier
- * and message, which nothing could reach while they were built inside a `Response`.
+ * Public for two callers, and no more: the prolog in `src/lib/api-route.ts`, which is
+ * where every mutating endpoint now enters this decision from, and the module's own
+ * hermetic suite, which asserts the refusal's identifier and message — neither of
+ * which anything could reach while they were built inside a `Response`.
  */
 export function writeLockRefusal(isReadOnly: boolean): WriteLockRefusal | null {
   if (!isReadOnly) {

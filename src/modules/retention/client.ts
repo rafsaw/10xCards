@@ -135,8 +135,7 @@ export interface DeletionRequestOwner {
 export interface DeletionRequestStart extends DeletionRequestOwner {
   /**
    * The instant Retention starts, and the one the window is measured from.
-   * Required and never defaulted, so that no caller and no test can measure a
-   * promised window against a moving system clock.
+   * Required and never defaulted — see `requestAccountDeletion` for why.
    */
   now: Date;
 }
@@ -160,9 +159,11 @@ export type DeletionRequestResult =
  * Start Retention for one account, or report the window it is already under.
  *
  * The window is `RETENTION_WINDOW_DAYS` from `now`, which is the module's single
- * statement of how long Retention lasts. The clock is a parameter and never read
- * here, required precisely so no test can fall back to the system clock and
- * compare a window against a moving date.
+ * statement of how long Retention lasts. `now` is read twice here — it is the
+ * instant the window is measured from and the `requested_at` that is stored — and
+ * it is a required parameter that is never defaulted, so that no caller and no
+ * test can fall back to the system clock and compare a promised window against a
+ * moving date.
  *
  * Never throws and never rejects: a PostgREST error and a transport failure both
  * come back as a variant above. No status code and no `Response` crosses this
