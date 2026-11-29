@@ -4,7 +4,9 @@
 
 ## Agent Tripwires
 
-- Committing runs `npx lint-staged` (`.husky/pre-commit`): `eslint --fix` on staged `*.{ts,tsx,astro}`, `prettier --write` on `*.{json,css,md}`. Expect staged files to change — re-stage after.
+- Committing runs `npx lint-staged` (`.husky/pre-commit`), held to a ~3s budget: `prettier --write` on staged `*.{ts,tsx,astro,json,css,md}`, then `scripts/check-file-tokens.mjs` on staged `*.{ts,tsx,astro,css}`. Expect staged files to change — re-stage after.
+- The hook deliberately does NOT run `eslint`, `typecheck`, `build`, or tests: type-aware ESLint costs ~2.7s for a single file. Lint is CI's job and yours before you declare a task done (`npm run lint`). Don't add a task to the hook without timing it.
+- The size gate fails the commit for any file over ~5000 tokens (`bytes / 4`) and prints how to split it. Override the threshold with `MAX_FILE_TOKENS`, bypass a justified exception with `SKIP_FILE_SIZE_CHECK=1`.
 - CI (`@.github/workflows/ci.yml`) runs `typecheck` + `lint` + `build` + `npm test` on push/PR to `main`. It does not run `test:integration` or `test:e2e` (credentials and a running app) — verify those locally.
 - A PR adding a destructive migration fails the `migration-guard` job unless it carries the `risk-high` label and a `## Deploy order` section. See `BACKWARD_COMPATIBILITY.md`.
 - `@.github/workflows/ai-code-review.yml` posts an advisory AI review comment on every PR to `main` (never blocks merge); re-run it by re-adding the `ai-cr:review` label.

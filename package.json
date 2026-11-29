@@ -75,11 +75,11 @@
     "vite": "^7.3.2"
   },
   "lint-staged": {
-    "*.{ts,tsx,astro}": [
-      "eslint --fix"
-    ],
-    "*.{json,css,md}": [
+    "*.{ts,tsx,astro,json,css,md}": [
       "prettier --write"
+    ],
+    "*.{ts,tsx,astro,css}": [
+      "node scripts/check-file-tokens.mjs"
     ]
   },
   "allowScripts": {
