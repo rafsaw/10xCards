@@ -4,6 +4,7 @@ import {
   deleteAccountConfirmation,
   retentionWindowExplanation,
   scheduledDeletionSentence,
+  writeLockRefusal,
   writeLockSentence,
 } from "../state";
 
@@ -49,6 +50,26 @@ describe("writeLockSentence", () => {
     expect(writeLockSentence("make changes")).toBe(
       "Your account is pending deletion and is read-only. Cancel the deletion to make changes.",
     );
+  });
+});
+
+describe("writeLockRefusal", () => {
+  it("refuses a write while the account is read-only, naming the error and carrying the sentence", () => {
+    expect(writeLockRefusal(true)).toEqual({
+      error: "account_read_only",
+      message: "Your account is pending deletion and is read-only. Cancel the deletion to make changes.",
+    });
+  });
+
+  it("allows the write when the account is not read-only", () => {
+    expect(writeLockRefusal(false)).toBeNull();
+  });
+
+  it("carries no status code and no response, so the hermetic suite needs no server runtime", () => {
+    const refusal = writeLockRefusal(true);
+
+    expect(refusal).not.toBeInstanceOf(Response);
+    expect(refusal === null ? [] : Object.keys(refusal)).toEqual(["error", "message"]);
   });
 });
 

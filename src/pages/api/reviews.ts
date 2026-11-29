@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
-import { readOnlyGuard } from "@/lib/account-retention";
+import { writeLockRefusal } from "@/modules/retention/state";
 import { schedule, type Rating, EFACTOR_FLOOR } from "@/lib/sm2";
 
 function json(body: unknown, status: number): Response {
@@ -20,8 +20,8 @@ export const POST: APIRoute = async (context) => {
     return json({ error: "unauthorized", message: "Login required." }, 401);
   }
 
-  const readOnly = readOnlyGuard(context.locals);
-  if (readOnly) return readOnly;
+  const refusal = writeLockRefusal(context.locals.isReadOnly);
+  if (refusal) return json(refusal, 403);
 
   const supabase = createClient(context.request.headers, context.cookies);
   if (!supabase) {
