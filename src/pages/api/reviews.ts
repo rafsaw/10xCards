@@ -1,33 +1,11 @@
-import type { APIRoute } from "astro";
-import { createClient } from "@/lib/supabase";
-import { writeLockRefusal } from "@/modules/retention/state";
+import { json, lockedDuringRetention } from "@/lib/api-route";
 import { schedule, type Rating, EFACTOR_FLOOR } from "@/lib/sm2";
-
-function json(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
 
 function isRating(value: unknown): value is Rating {
   return value === "again" || value === "hard" || value === "good" || value === "easy";
 }
 
-export const POST: APIRoute = async (context) => {
-  const user = context.locals.user;
-  if (!user) {
-    return json({ error: "unauthorized", message: "Login required." }, 401);
-  }
-
-  const refusal = writeLockRefusal(context.locals.isReadOnly);
-  if (refusal) return json(refusal, 403);
-
-  const supabase = createClient(context.request.headers, context.cookies);
-  if (!supabase) {
-    return json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503);
-  }
-
+export const POST = lockedDuringRetention(async (_user, supabase, context) => {
   let payload: unknown;
   try {
     payload = await context.request.json();
@@ -118,4 +96,4 @@ export const POST: APIRoute = async (context) => {
   // applied:false means no row matched (stale/draft/foreign id, or a replay of an
   // already-applied rating). The client treats this as success and advances.
   return json({ applied: data.length > 0 }, 200);
-};
+});
