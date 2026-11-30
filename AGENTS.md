@@ -53,6 +53,7 @@ Node `22.14.0` (`.nvmrc`); install with `npm install`.
 - `npm run format` — Prettier across the repo.
 - `npm test` / `test:watch` — Vitest unit tests; `npm run test:integration` — Vitest integration suite (`vitest.integration.config.ts`).
 - `npm run test:e2e` — Playwright end-to-end tests (`tests/e2e/`).
+- `npm run test:mutation` — diff-based Stryker mutation testing (see Verification checks).
 - `npx astro sync` — regenerate Astro types; CI runs this before lint/build.
 
 ## Coding Style & Naming Conventions
@@ -66,6 +67,37 @@ Name React components `PascalCase.tsx`, route files with lowercase paths, and ut
 Vitest is the runner: unit/integration specs are colocated as `*.test.ts` / `*.integration.test.ts` next to source (e.g. `src/pages/api/reviews.test.ts`), with a shared harness, two-user fixture, and scoped Supabase mock under `test/integration/`. Playwright drives end-to-end specs in `tests/e2e/` (auth setup/teardown included; see `tests/e2e/AGENTS.md`). Stryker (`@stryker-mutator/vitest-runner`) is available for mutation testing.
 
 Validate changes with `npm run lint`, `npm run build`, the relevant test suite (`npm test`, `npm run test:integration`, and/or `npm run test:e2e`), and manual checks of affected routes (`/auth/*`, `/dashboard`, `/library`, `/generate`, `/review`). New tests: colocate `*.test.ts`/`*.test.tsx`; integration specs use the `test/integration/` harness, E2E specs follow the rules in `tests/e2e/AGENTS.md` and are modelled on `tests/e2e/seed.spec.ts`.
+
+## Verification checks
+
+Do these checks in this order before you report a change below `src/` as complete:
+
+1. `npm run lint`
+2. `npm run typecheck`
+3. `npm run build`
+4. `npm test` (plus `npm run test:integration` / `npm run test:e2e` when the change touches what they cover)
+5. `npm run test:mutation`
+
+Then do the manual check of the affected routes, as Testing Guidelines describes.
+
+### About `npm run test:mutation`
+
+This command does mutation testing with Stryker (`scripts/mutate-diff.ts` + `stryker.config.mjs`). It examines only the `.ts` and `.tsx` files below `src/` that the current change touches. A file counts as touched if a commit changed it after the branch left `main`, or if it is uncommitted now. Test files and `*.d.ts` are excluded, and so is `.astro` — Stryker has no mutators for it.
+
+Run this command from the top of the repository. With no changed source file it prints "nothing to mutate" and exits 0.
+
+One limitation: a file that a structural test reads as source text (the `readFileSync` guards in `*-paper.test.ts` and friends) cannot be mutated — Stryker's instrumentation rewrites that text, so the dry run already fails, as `src/lib/review-hint.ts` does through `src/components/review/review-paper.test.ts`; skip such a file and verify it by the test it fails.
+
+A mutant that survives is a comment about the test, not about the source. The suite is green, but it does not pin the behaviour down. For each survivor, do one of these:
+
+- Make the test stronger, until it fails against the mutant.
+- Record why the behaviour is unspecified, and why you accept the mutant.
+
+The command is a full `stryker run` on a small number of files. Thus it is quick enough to use for each change. Note `concurrency: 1` in `stryker.config.mjs`: the Astro Cloudflare adapter crashes in parallel Stryker workers, so a wide file list costs real time.
+
+The command also uses the `incremental` mode of Stryker. This mode keeps the results in `reports/stryker-incremental.json`, which is local and gitignored. After you correct one survivor, the next run examines again only the mutants that your correction can affect.
+
+To read the report, see the `mutation-testing` skill.
 
 ## Commit & Pull Request Guidelines
 

@@ -90,7 +90,7 @@ const astroConfig = tseslint.config({
 // Repo tooling in scripts/ runs on Node, not in the browser or the Worker, and
 // talks to the developer on stdout. Give it Node globals and let it log.
 const nodeScriptsConfig = tseslint.config({
-  files: ["scripts/**/*.{js,mjs}"],
+  files: ["scripts/**/*.{js,mjs,ts}"],
   languageOptions: {
     globals: { process: "readonly", console: "readonly" },
   },
