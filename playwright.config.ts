@@ -1,10 +1,13 @@
 import "./tests/e2e/load-env";
 import { defineConfig, devices } from "@playwright/test";
 
-// Astro dev server default port. Overridable via E2E_PORT: some machines (e.g. the
-// Cezar cockpit) already have something listening on 4321, which would make
-// reuseExistingServer below silently reuse that unrelated service instead of Astro.
-const PORT = Number(process.env.E2E_PORT) || 4321;
+// The suite owns 4322, NOT Astro's default 4321, so reuseExistingServer below
+// always adopts a server this config booted. Anything already on 4321 — your own
+// `npm run dev`, or an unrelated service — would be adopted silently: a dev server
+// left on another branch serves that branch's code through a stale Vite
+// optimizeDeps cache, which reads as a regression that does not exist (it once
+// cost 7 phantom failures). Overridable via E2E_PORT.
+const PORT = Number(process.env.E2E_PORT) || 4322;
 const STORAGE_STATE = "tests/e2e/.auth/user.json";
 
 export default defineConfig({
