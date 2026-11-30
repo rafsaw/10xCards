@@ -7,7 +7,7 @@
 - Committing runs `npx lint-staged` (`.husky/pre-commit`), held to a ~3s budget: `prettier --write` on staged `*.{ts,tsx,astro,json,css,md}`, then `scripts/check-file-tokens.mjs` on staged `*.{ts,tsx,astro,css}`. Expect staged files to change — re-stage after.
 - The hook deliberately does NOT run `eslint`, `typecheck`, `build`, or tests: type-aware ESLint costs ~2.7s for a single file. Lint is CI's job and yours before you declare a task done (`npm run lint`). Don't add a task to the hook without timing it.
 - The size gate fails the commit for any file over ~5000 tokens (`bytes / 4`) and prints how to split it. Override the threshold with `MAX_FILE_TOKENS`, bypass a justified exception with `SKIP_FILE_SIZE_CHECK=1`.
-- CI (`@.github/workflows/ci.yml`) gates push/PR to `main`; read the file for the steps it runs. It deliberately omits `test:integration` and `test:e2e` (credentials and a running app) — verify those locally.
+- CI (`@.github/workflows/ci.yml`) gates push/PR to `main`; read the file for the steps it runs. It deliberately omits `test:integration` and `test:e2e` (credentials and a running app) — verify those locally, against the local Supabase stack (`npm run db:setup`). The agent workflows (`.github/workflows/agent-*.yml`) start their own throwaway stack on the runner.
 - A PR adding a destructive migration fails the `migration-guard` job unless it carries the `risk-high` label and a `## Deploy order` section. See `BACKWARD_COMPATIBILITY.md`.
 - Never overwrite `context/` — the 10x-workflow source of truth (PRD, tech-stack, plans). `context/archive/**` and `context/foundation/archive/**` are immutable.
 
@@ -53,6 +53,10 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 
 Node `22.14.0` (`.nvmrc`); install with `npm install`.
 
+- `npm run db:setup` — bring the local Supabase stack up (Docker) and write its URL/keys into
+  `.env` and `.dev.vars`. Applies `supabase/migrations/` and `supabase/seed.sql`, which seeds one
+  confirmed user: `test@10xcards.local` / `test1234`. `npm run db:reset` re-applies both;
+  `npm run db:env` only rewrites the `SUPABASE_*` lines. Every suite runs against this stack.
 - `npm run dev` / `preview` — dev server and production preview.
 - `npm run build` — production build for Cloudflare.
 - `npm run lint` / `lint:fix` — type-aware ESLint, optionally auto-fixing.

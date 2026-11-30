@@ -18,6 +18,11 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
     "test:mutation": "node scripts/mutate-diff.ts",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:env": "tsx scripts/local-supabase-env.ts",
+    "db:setup": "npm run db:start && npm run db:env",
     "lint:boundaries": "depcruise src",
     "dep:check": "npm run lint:boundaries",
     "dep:graph": "depcruise src --output-type mermaid"

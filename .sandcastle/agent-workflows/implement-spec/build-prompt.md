@@ -8,7 +8,7 @@ ticket out of a queue.
 
 Read CODING_STANDARDS.md.
 
-- Behaviour goes in a deep module under app/modules/, behind an entry point a
+- Behaviour goes in a deep module under src/modules/, behind an entry point a
   test can call, never inline in a loader.
 - Tests ship in this ticket. End with more passing tests than you started
   with.
@@ -17,8 +17,7 @@ Read CODING_STANDARDS.md.
 - `npm run build` must pass too.
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
-  no `--no-verify`, no edits to `.husky/`, `scripts/pre-commit.sh` or
-  `core.hooksPath`.
+  no `--no-verify`, no edits to `.husky/` or `core.hooksPath`.
 - Finish with at least one commit and a clean working tree; without one, the
   ticket is parked for a person. The workflow pushes and opens the pull
   request.
