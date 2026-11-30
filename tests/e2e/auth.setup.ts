@@ -50,8 +50,21 @@ setup("authenticate", async ({ page }) => {
   await page.goto("/auth/signin");
   // exact: true — the "Show password" toggle button's aria-label also contains
   // "Password", so a substring match would resolve to two elements.
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  //
+  // Re-fill until the values stick, the same race helpers.ts documents for the
+  // create-card form: filling a pre-hydration SSR input lands in the DOM, then
+  // React hydrates and renders from its own empty state, discarding it. The
+  // submit then posts nothing and the form answers "Email is required", so the
+  // redirect never comes and the whole suite dies in setup. fill() is
+  // idempotent, so this converges the moment the island is live.
+  const emailBox = page.getByLabel("Email", { exact: true });
+  const passwordBox = page.getByLabel("Password", { exact: true });
+  await expect(async () => {
+    await emailBox.fill(email);
+    await passwordBox.fill(password);
+    await expect(emailBox).toHaveValue(email, { timeout: 1000 });
+    await expect(passwordBox).toHaveValue(password, { timeout: 1000 });
+  }).toPass({ timeout: 20000 });
   await page.getByRole("button", { name: "Sign in" }).click();
 
   // Wait for state: sign-in redirects away from /auth (api/auth/signin.ts -> "/"),
