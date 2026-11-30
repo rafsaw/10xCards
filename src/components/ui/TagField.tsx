@@ -1,4 +1,4 @@
-import { describeTagLimit } from "@/modules/tag-limit";
+import { describeTagLimit } from "@/lib/card-tag";
 
 export interface TagFieldProps {
   id: string;
