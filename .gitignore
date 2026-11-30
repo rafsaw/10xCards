@@ -67,3 +67,7 @@ reports/stryker-incremental.json
 .ai/cezar/todos.json
 .ai/cezar/ui-state.json
 .ai/cezar/launch-key
+
+# Screenshots and DOM readouts from the browser loop. Each run overwrites
+# them, and they are local to one machine.
+/screenshots/
