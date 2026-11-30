@@ -1,6 +1,8 @@
 // The lines GitHub accepts an inline review comment on: every line in a hunk
 // of the diff, on the new side, per file. A review with one comment outside
 // the hunks is rejected whole, so the workflow drops those comments first.
+const hunkHeader = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+
 export const diffLines = (diff: string): Map<string, Set<number>> => {
   const files = new Map<string, Set<number>>();
   let inHeader = false;
@@ -21,7 +23,7 @@ export const diffLines = (diff: string): Map<string, Set<number>> => {
       if (!line.startsWith("@@")) continue;
       inHeader = false;
     }
-    const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    const hunk = hunkHeader.exec(line);
     if (hunk) {
       next = Number(hunk[1]);
       continue;
