@@ -242,12 +242,11 @@ describe("AC10 — each empty branch renders one region, and the empty library h
 });
 
 describe("the data layer is frozen — this increment rewrote markup only", () => {
-  it("the page size, the query filter and the search sanitiser survive verbatim", () => {
+  it("the page size survives verbatim", () => {
     expect(page).toMatch(/const PAGE_SIZE = 20;/);
-    // The search sanitiser and `.or()` filter moved verbatim into the shared filter helper.
-    const filterLib = readFileSync(join(SRC_DIR, "lib", "library-filter.ts"), "utf8");
-    expect(filterLib).toMatch(/const safeQ = q\.replace\(\/\[,\(\)"\]\/g, " "\)\.trim\(\);/);
-    expect(filterLib).toMatch(/\.or\(`front\.ilike\.%\$\{filter\.safeQ\}%,back\.ilike\.%\$\{filter\.safeQ\}%`\)/);
+    // The search sanitiser and the `.or()` filter live in src/lib/library-filter.ts. Their
+    // behaviour is asserted in library-filter.test.ts and the shape of the `.or()` argument is
+    // enforced by the no-restricted-syntax rule in eslint.config.js — not by matching source text.
   });
 
   it("buildHref and the out-of-range URL rewrite survive verbatim", () => {
