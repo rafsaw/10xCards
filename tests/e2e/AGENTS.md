@@ -13,6 +13,14 @@ Model every new test on `seed.spec.ts`.
   setup, action, assertion, and cleanup in one self-contained block.
 - Never use `page.waitForTimeout()`. Wait for specific conditions:
   `toBeVisible()`, `waitForURL()`, `waitForResponse()`.
+- **Hydration race** — every `fill()` on a React island form wraps in
+  `expect(async () => …).toPass()` and ends on proof that React, not just the
+  DOM, holds the text: `toBeEnabled()` on the submit, or `toHaveValue()` on each
+  input. A fill that lands before the island hydrates sits in the SSR input,
+  React then renders from its own empty state and discards it, and the submit
+  posts nothing. `fill()` is idempotent, so re-filling converges the moment the
+  island is live. Exemplars: `helpers.ts` (create-card form) and `auth.setup.ts`
+  (sign-in) — the second one cost the suite every spec when it was missing.
 - Assert the business outcome, not implementation details. Control question for
   every assertion: would it fail if the `test-plan.md` risk materialized? If not,
   it's decorative.
