@@ -17,9 +17,9 @@ type ScopedClient = ReturnType<typeof makeClient>;
 
 // Two-user real-DB fixture: the harness every R2 isolation test builds on.
 //
-// Creates users A & B via the service_role admin API (the only way to mint test
-// users — GoTrue blocks public test-domain signup on the anon key, per the
-// deploy notes), seeds one `saved` card each, and exposes a real user-scoped
+// Creates users A & B via the service_role admin API (how a confirmed test user
+// is minted both locally and against a cloud project, where GoTrue blocks
+// public test-domain signup on the anon key), seeds one `saved` card each, and exposes a real user-scoped
 // supabase-js client per user (a Bearer access token from signInWithPassword,
 // so queries run as that auth.uid() and REAL RLS applies — a stubbed client
 // would lie about isolation). teardown() deletes both users; their cards

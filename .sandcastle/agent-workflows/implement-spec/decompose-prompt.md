@@ -7,7 +7,7 @@ CODING_STANDARDS.md, GLOSSARY.md and app/db/schema.ts.
 Cut the spec into tickets on these lines:
 
 - **One ticket, one module.** A ticket that adds behaviour adds it as a deep
-  module under app/modules/, behind an entry point a test can call, with its
+  module under src/modules/, behind an entry point a test can call, with its
   tests in the same ticket. A ticket whose whole diff would land in a loader
   is a ticket cut wrong, and no reviewer will catch it.
 - **The route comes last.** Wiring a finished module into a loader and a page

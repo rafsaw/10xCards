@@ -31,28 +31,33 @@ cd 10xCards
 nvm use          # optional, if you use nvm
 npm install
 
-# 2. Environment files (both take the same set of variables)
+# 2. Environment files (both take the same set of variables; the defaults in
+#    .env.example already point at the local Supabase stack)
 cp .env.example .env
 cp .env.example .dev.vars
+#    Then add OPENROUTER_API_KEY=<key from openrouter.ai> — card generation
+#    fails without it. Everything else works with the defaults as they are.
 
-# 3. Local Supabase — the first start pulls Docker images
-#    and applies the migrations from supabase/migrations/
-npx supabase start
+# 3. Local Supabase — the first start pulls Docker images, applies the
+#    migrations from supabase/migrations/ and runs supabase/seed.sql.
+#    db:setup then rewrites the SUPABASE_* lines in .env and .dev.vars from
+#    the stack that just came up.
+npm run db:setup
 
-# 4. Paste the values printed by the CLI into .env and .dev.vars:
-#    SUPABASE_URL=http://127.0.0.1:54321
-#    SUPABASE_KEY=<anon key>
-#    plus OPENROUTER_API_KEY=<key from openrouter.ai> (card generation fails without it)
-
-# 5. Dev server
+# 4. Dev server
 npm run dev      # http://localhost:4321
 ```
 
-Then sign up at `/auth/signup` and open `/generate`. If Supabase still requires email confirmation,
-either turn it off (see [Email confirmation in local development](#email-confirmation-in-local-development))
-or pick the message up from the local Inbucket at `http://localhost:54324`.
+Sign in at `/auth/signin` as the seeded user — **`test@10xcards.local` / `test1234`** — and you land
+on a dashboard with a few cards already due. The seed (`supabase/seed.sql`) creates that user
+confirmed, so no email step stands in the way.
 
-Stop the stack with `npx supabase stop`. Local Studio: `http://localhost:54323`.
+Signing up your own account works too: local `[auth.email].enable_confirmations` is off in
+`supabase/config.toml`, so a new account can sign in immediately. If you turn it back on, pick the
+confirmation mail up from the local Inbucket at `http://localhost:54324`.
+
+Reset the database back to migrations + seed with `npm run db:reset`; stop the stack with
+`npm run db:stop`. Local Studio: `http://localhost:54323`.
 
 Before committing, verify with `npm run lint`, `npm run build`, and `npm test` (plus
 `npm run test:integration` / `npm run test:e2e` when you touch those layers) — CI runs only lint and
@@ -67,6 +72,10 @@ build.
 - `npm run lint` / `lint:fix` — type-aware ESLint
 - `npm run typecheck` — `astro sync && astro check`
 - `npm run format` — Prettier across the repo
+- `npm run db:setup` — start the local Supabase stack and write its URL/keys into `.env`/`.dev.vars`
+- `npm run db:reset` — drop the local database and re-apply `supabase/migrations/` + `supabase/seed.sql`
+- `npm run db:env` — rewrite only the `SUPABASE_*` lines from the running stack
+- `npm run db:stop` — stop the local stack
 - `npm test` / `test:watch` — Vitest unit tests
 - `npm run test:integration` — Vitest integration suite (`vitest.integration.config.ts`)
 - `npm run test:e2e` — Playwright E2E suite (starts its own `npm run dev` on port 4322, so
@@ -129,29 +138,30 @@ is a client variable.
 | `SENTRY_DSN`         | Worker Sentry DSN — runtime secret                                  |
 
 `.env` is read by Vite/Astro, `.dev.vars` by the Cloudflare `workerd` runtime — keep both in sync
-locally. Never commit real values.
+locally (`npm run db:env` writes the `SUPABASE_*` lines to both at once). Never commit real values.
+
+One more variable lives only in `.env`, and only for tests: `SUPABASE_SERVICE_ROLE_KEY`. The Vitest
+integration suite (`test/integration/two-user-fixture.ts`) and the Playwright auth setup
+(`tests/e2e/auth.setup.ts`) use it to mint and reap test users through the admin API. It is
+deliberately **not** declared in `astro.config.mjs`, so application code can never read it.
 
 ### Using a cloud Supabase project instead
 
-Point the same two variables at a hosted project (dashboard → Settings → API) and apply
-`supabase/migrations/` with the [migration deployment wizard](scripts/deploy-migrations.sh):
-run `./scripts/deploy-migrations.sh` to link, review pending migrations, approve the push,
-and run integration tests.
+Local development runs against the local stack; a cloud project is opt-in. Point the same variables
+at a hosted project (dashboard → Settings → API) and apply `supabase/migrations/` with the
+[migration deployment wizard](scripts/deploy-migrations.sh): run `./scripts/deploy-migrations.sh` to
+link, review pending migrations, approve the push, and run integration tests. `supabase/seed.sql` is
+local-only — the wizard never pushes it.
 
 ```
 SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_KEY=<anon-key>
+SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
 ```
 
-### Email confirmation in local development
-
-By default Supabase requires email confirmation before a user can sign in. To skip it:
-
-1. Open the Supabase dashboard (or local Studio) for your project
-2. Go to **Authentication → Email → Confirm email**
-3. Toggle it **off**
-
-Users can then sign in immediately after sign-up.
+A cloud project requires email confirmation before a user can sign in. To skip it, open the Supabase
+dashboard → **Authentication → Email → Confirm email** and toggle it off. Locally this is already
+off, in `supabase/config.toml`.
 
 ## Deployment
 
@@ -213,8 +223,10 @@ Variable, causing browser-side Sentry to silently disable itself.
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) runs lint + build on every push and PR to `main`; the
-test suites are **not** run in CI, so run them locally. Configure `SUPABASE_URL` and `SUPABASE_KEY`
-as repository secrets for the build step. A separate workflow
+test suites are **not** run in CI, so run them locally against the local stack (`npm run db:setup`
+once, then `npm test`, `npm run test:integration`, `npm run test:e2e`). Configure `SUPABASE_URL` and
+`SUPABASE_KEY` as repository secrets for the build step. The agent workflows in
+`.github/workflows/agent-*.yml` bring their own throwaway local Supabase up on the runner instead. A separate workflow
 (`.github/workflows/ai-code-review.yml`) posts an advisory AI review comment on PRs to `main` and
 never blocks merge.
 

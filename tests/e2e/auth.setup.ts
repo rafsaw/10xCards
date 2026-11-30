@@ -30,9 +30,11 @@ setup("authenticate", async ({ page }) => {
     );
   }
 
-  // Mint a confirmed user per run via the service_role admin API — the only way
-  // to create a test user on this remote-only project (GoTrue blocks public
-  // test-domain signup on the anon key). Unique email so runs never collide.
+  // Mint a confirmed user per run via the service_role admin API. The specs get
+  // an empty deck of their own this way, independent of supabase/seed.sql's
+  // signed-in user, and the same code works against a cloud project (where
+  // GoTrue blocks public test-domain signup on the anon key). Unique email so
+  // runs never collide.
   const admin = makeAdminClient(url, serviceRoleKey);
   const email = `e2e-${randomUUID()}@example.com`;
   const password = `Pw-${randomUUID()}`;
