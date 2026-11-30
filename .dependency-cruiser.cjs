@@ -13,6 +13,16 @@
 /** Where modules live. One immediate child dir per module (flat, no nesting). */
 const MODULES_ROOT = "src/modules";
 
+/**
+ * Every Node builtin, as dependency-cruiser names it in the graph: it strips the
+ * `node:` prefix, so `import "node:util"` arrives as `util`. Generated rather
+ * than hand-listed so a builtin added by a future Node release is covered too.
+ */
+const NODE_BUILTIN = `^(?:node:)?(?:${require("node:module")
+  .builtinModules.filter((name) => !name.startsWith("_"))
+  .map((name) => name.replace(/^node:/, ""))
+  .join("|")})$`;
+
 const R = MODULES_ROOT;
 /**
  * A module's private internals: anything nested inside a module subfolder. The
@@ -111,6 +121,14 @@ module.exports = {
         path: "^src/lib/(supabase|openrouter|observability|api-route)\\.ts$|^src/modules/retention/",
         pathNot: "^src/modules/retention/state\\.ts$",
       },
+    },
+    {
+      name: "no-node-builtin-in-client",
+      severity: "error",
+      comment:
+        "A client island ships its WHOLE import graph to the browser. Vite externalizes a Node builtin reached from there instead of failing the build, so typecheck, build and SSR all stay green and the island throws at HYDRATE — every control inside it goes dead while the server-rendered markup around it still looks correct. That is how `node:util`, imported by card-count.ts for a promisified card count, killed Edit and Delete on /library while the search (an Astro form, no JS) kept working and masked it. `reachable` rather than a direct-dependency check because the builtin is usually several hops from the island, as it was there. Keep Node-only work behind an API route or in src/lib, reached over HTTP.",
+      from: { path: "^src/components/.+\\.(tsx|jsx)$" },
+      to: { path: NODE_BUILTIN, reachable: true },
     },
     {
       name: "not-to-test",
