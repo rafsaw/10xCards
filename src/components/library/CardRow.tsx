@@ -60,7 +60,6 @@ export default function CardRow({
   }
 
   function cancelEdit() {
-    setEditing(false);
     setError(null);
   }
 
