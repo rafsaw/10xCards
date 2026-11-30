@@ -47,8 +47,10 @@ pnpm-debug.log*
 # my notes
 # notes/
 
-# stryker temp files
+# stryker mutation testing: temp sandbox, generated reports, incremental cache
 .stryker-tmp
+reports/mutation/
+reports/stryker-incremental.json
 
 # playwright e2e
 /test-results/
