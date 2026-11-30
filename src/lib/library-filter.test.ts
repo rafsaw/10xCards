@@ -28,6 +28,31 @@ describe("parseLibraryFilter", () => {
     expect(f.tag).toBeNull();
     expect(f.safeQ).toBe("a b c  d");
   });
+  it("keeps q verbatim for the UI while safeQ carries the allowlisted form", () => {
+    const f = parseLibraryFilter(new URLSearchParams("q=100%25 off"));
+    expect(f.q).toBe("100% off");
+    expect(f.safeQ).toBe("100  off");
+  });
+  // safeQ is interpolated into a raw PostgREST `.or()` string, so it must survive neither the
+  // `or=(...)` grammar characters nor the LIKE metacharacters. An allowlist, so a new grammar
+  // character is closed by default; see SAFE_Q_DISALLOWED.
+  it.each([
+    ["or=() grammar", 'a,b(c)"d', "a b c  d"],
+    ["LIKE wildcards", "a%b_c*d", "a b c d"],
+    ["LIKE escape char", "a\\b", "a b"],
+    ["a trailing LIKE escape char", "ab\\", "ab"],
+    ["an injected second condition", "x,user_id.neq.0", "x user id.neq.0"],
+    ["an injected nested or", "x,or(a.eq.1)", "x or a.eq.1"],
+  ])("drops %s from safeQ", (_label, raw, expected) => {
+    const params = new URLSearchParams();
+    params.set("q", raw);
+    expect(parseLibraryFilter(params).safeQ).toBe(expected);
+  });
+  it("keeps the punctuation a search needs and PostgREST treats as part of the value", () => {
+    const params = new URLSearchParams();
+    params.set("q", "don't e.g. 10:30 re-read; why? yes!");
+    expect(parseLibraryFilter(params).safeQ).toBe("don't e.g. 10:30 re-read; why? yes!");
+  });
 });
 
 describe("applyLibraryFilter", () => {

@@ -34,6 +34,21 @@ const baseConfig = tseslint.config({
     ],
     "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
     "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
+    // PostgREST's `.or()` takes a raw filter string that postgrest-js appends verbatim to the
+    // query string (PostgrestFilterBuilder: `searchParams.append('or', `(${filters})`)`) — it
+    // parameterises nothing. `,` `(` `)` `"` in an interpolated value break out of the
+    // `or=(...)` grammar, and `%` `_` `\` `*` are LIKE metacharacters. `.or()` itself stays
+    // allowed; only a non-literal argument is restricted, so the one sanctioned call site is an
+    // auditable inline exception instead of an invisible convention.
+    "no-restricted-syntax": [
+      "error",
+      {
+        selector:
+          "CallExpression[callee.property.name='or'] > :not(Literal, ObjectExpression, TemplateLiteral[expressions.length=0]).arguments",
+        message:
+          "PostgREST .or() does not parameterise its filter string. Pass a literal; filter user input with .eq()/.ilike(), which encode the value.",
+      },
+    ],
   },
 });
 
