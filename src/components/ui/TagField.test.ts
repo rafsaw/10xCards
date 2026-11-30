@@ -34,6 +34,10 @@ describe("TagField", () => {
     const at = render("a".repeat(40));
     expect(at).toContain('id="t-hint"');
     expect(at).toContain('aria-describedby="t-hint"');
+    // The hint brightens from muted to foreground once typing stops.
+    const hintClass = (html: string) => /<p id="t-hint" class="([^"]*)"/.exec(html)?.[1].split(" ");
+    expect(hintClass(below)).toEqual(["text-meta", "mt-1", "text-muted-foreground"]);
+    expect(hintClass(at)).toEqual(["text-meta", "mt-1", "text-foreground"]);
     expect(live(at)).toEqual([" — Tags can be at most 40 characters; anything longer is cut off."]);
   });
 
