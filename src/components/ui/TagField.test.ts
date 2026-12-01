@@ -6,8 +6,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TagField } from "./TagField";
 
-// Source-level guard (no jsdom/RTL harness in this repo; see primitives.test.ts).
+// Mostly source-level guards (no jsdom/RTL harness in this repo; see primitives.test.ts);
+// the limit hint is checked on server-rendered markup instead.
 const source = readFileSync(join(fileURLToPath(new URL(".", import.meta.url)), "TagField.tsx"), "utf8");
+
+const render = (value: string) =>
+  renderToStaticMarkup(createElement(TagField, { id: "t", value, onChange: () => undefined }));
+const live = (html: string) => [...html.matchAll(/<[^>]*aria-live[^>]*>([^<]*)</g)].map((m) => m[1]);
+const hintClasses = (html: string) => /<p id="t-hint" class="([^"]*)"/.exec(html)?.[1].split(" ") ?? [];
 
 describe("TagField", () => {
   it("has a real label bound to the input", () => {
@@ -15,30 +21,30 @@ describe("TagField", () => {
     expect(source).toContain("Lesson tag (optional)");
   });
 
-  // The cap's value (40) is pinned in src/lib/card-tag.test.ts; this pins the wiring.
-  it("caps input at the tag limit and describes the input with the limit hint", () => {
-    expect(source).toMatch(/maxLength=\{MAX_TAG_LENGTH\}/);
-    expect(source).toMatch(/aria-describedby=\{hintId\}/);
-    expect(source).toMatch(/<p id=\{hintId\}/);
+  it("caps input at 40 and describes the input with the limit hint", () => {
+    const html = render("");
+    expect(html).toContain('maxLength="40"');
+    expect(html).toContain('aria-describedby="t-hint"');
+    expect(html).toContain('<p id="t-hint"');
   });
 
-  it("announces only the at-limit message, not every keystroke's counter", () => {
-    const render = (value: string) =>
-      renderToStaticMarkup(createElement(TagField, { id: "t", value, onChange: () => undefined }));
-    const live = (html: string) => [...html.matchAll(/<[^>]*aria-live[^>]*>([^<]*)</g)].map((m) => m[1]);
-
+  it("keeps only the at-limit message in the live region, not the counter", () => {
     const below = render("a".repeat(39));
     expect(below).toContain("39 / 40");
     expect(live(below)).toEqual([""]);
 
     const at = render("a".repeat(40));
-    expect(at).toContain('id="t-hint"');
-    expect(at).toContain('aria-describedby="t-hint"');
-    // The hint brightens from muted to foreground once typing stops.
-    const hintClass = (html: string) => /<p id="t-hint" class="([^"]*)"/.exec(html)?.[1].split(" ");
-    expect(hintClass(below)).toEqual(["text-meta", "mt-1", "text-muted-foreground"]);
-    expect(hintClass(at)).toEqual(["text-meta", "mt-1", "text-foreground"]);
     expect(live(at)).toEqual([" — Tags can be at most 40 characters; the box takes no more."]);
+  });
+
+  it("brightens the hint from muted to foreground at the limit", () => {
+    const below = hintClasses(render("a".repeat(39)));
+    expect(below).toContain("text-muted-foreground");
+    expect(below).not.toContain("text-foreground");
+
+    const at = hintClasses(render("a".repeat(40)));
+    expect(at).toContain("text-foreground");
+    expect(at).not.toContain("text-muted-foreground");
   });
 
   it("binds a datalist of suggestions to the input", () => {
