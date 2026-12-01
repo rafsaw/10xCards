@@ -28,7 +28,7 @@ export function describeTagLimit(value: string): TagLimit {
     max,
     atLimit,
     counter: `${value.length.toString()} / ${max.toString()}`,
-    message: atLimit ? `Tags can be at most ${max.toString()} characters; anything longer is cut off.` : null,
+    message: atLimit ? `Tags can be at most ${max.toString()} characters; the box takes no more.` : null,
   };
 }
 

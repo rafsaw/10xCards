@@ -104,7 +104,7 @@ describe("describeTagLimit", () => {
       max: 40,
       atLimit: true,
       counter: "40 / 40",
-      message: "Tags can be at most 40 characters; anything longer is cut off.",
+      message: "Tags can be at most 40 characters; the box takes no more.",
     });
   });
 
@@ -112,7 +112,7 @@ describe("describeTagLimit", () => {
     const limit = describeTagLimit("a".repeat(45));
     expect(limit.atLimit).toBe(true);
     expect(limit.counter).toBe("45 / 40");
-    expect(limit.message).toBe("Tags can be at most 40 characters; anything longer is cut off.");
+    expect(limit.message).toBe("Tags can be at most 40 characters; the box takes no more.");
   });
 
   it("counts UTF-16 units, as the input's maxLength does", () => {

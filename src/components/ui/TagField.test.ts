@@ -38,7 +38,7 @@ describe("TagField", () => {
     const hintClass = (html: string) => /<p id="t-hint" class="([^"]*)"/.exec(html)?.[1].split(" ");
     expect(hintClass(below)).toEqual(["text-meta", "mt-1", "text-muted-foreground"]);
     expect(hintClass(at)).toEqual(["text-meta", "mt-1", "text-foreground"]);
-    expect(live(at)).toEqual([" — Tags can be at most 40 characters; anything longer is cut off."]);
+    expect(live(at)).toEqual([" — Tags can be at most 40 characters; the box takes no more."]);
   });
 
   it("binds a datalist of suggestions to the input", () => {
