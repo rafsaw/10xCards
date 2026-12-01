@@ -2,6 +2,32 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const MAX_TAG_LENGTH = 40;
 
+/** What the tag input tells the user about its length cap. */
+export interface TagLimit {
+  /** True once the input refuses further typing. */
+  atLimit: boolean;
+  /** "12 / 40" — always shown under the input. */
+  counter: string;
+  /** Why typing stopped, once it has; otherwise null. */
+  message: string | null;
+}
+
+/**
+ * Describe `value` against `MAX_TAG_LENGTH`, counted in UTF-16 units as the
+ * input's `maxLength` counts them (see TagField). That is stricter than
+ * `parseTag`, which counts code points after trimming: twenty emoji fill the
+ * input although the API would take forty.
+ */
+export function describeTagLimit(value: string): TagLimit {
+  const max = MAX_TAG_LENGTH;
+  const atLimit = value.length >= max;
+  return {
+    atLimit,
+    counter: `${value.length.toString()} / ${max.toString()}`,
+    message: atLimit ? `Tags can be at most ${max.toString()} characters; the box takes no more.` : null,
+  };
+}
+
 export type TagParse = { ok: true; tag: string | null } | { ok: false };
 
 /**
