@@ -226,9 +226,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs lint + build on every push and 
 test suites are **not** run in CI, so run them locally against the local stack (`npm run db:setup`
 once, then `npm test`, `npm run test:integration`, `npm run test:e2e`). Configure `SUPABASE_URL` and
 `SUPABASE_KEY` as repository secrets for the build step. The agent workflows in
-`.github/workflows/agent-*.yml` bring their own throwaway local Supabase up on the runner instead. A separate workflow
-(`.github/workflows/ai-code-review.yml`) posts an advisory AI review comment on PRs to `main` and
-never blocks merge.
+`.github/workflows/agent-*.yml` bring their own throwaway local Supabase up on the runner instead.
 
 ## License
 

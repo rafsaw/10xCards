@@ -75,7 +75,7 @@ When signals conflict, pick the higher label and say why in the label comment. A
 
 One label lives outside this taxonomy: `do-not-close`, applied by humans to issues that housekeeping automation must never auto-close. Automation only ever reads it.
 
-This repository also carries label groups that predate the pipeline and are **not** part of the taxonomy above — `roadmap:foundation` / `roadmap:slice`, `stream:*`, `north-star`, and `ai-cr:*` (the advisory AI review workflow in `.github/workflows/ai-code-review.yml`). Pipeline automation neither reads nor modifies them; humans keep owning them.
+This repository also carries label groups that predate the pipeline and are **not** part of the taxonomy above — `roadmap:foundation` / `roadmap:slice`, `stream:*`, `north-star`, and `ai-cr:*` (left over from a removed advisory AI review workflow). Pipeline automation neither reads nor modifies them; humans keep owning them.
 
 ## The QA gate
 
