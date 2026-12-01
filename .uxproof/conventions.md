@@ -39,10 +39,9 @@ sections above on conflict._
 This contract governs **the web application only** — Astro pages in `src/pages/`, the layout in
 `src/layouts/`, and components in `src/components/`.
 
-`packages/code-reviewer/` is out of scope. It is a Node CLI for AI-assisted code review, not a UI
-surface. The generated Stack section above lists `validation: zod` and marks the repo as a
-workspace/monorepo **because of that package** — the web app depends on neither. Ignore both
-signals when judging UI.
+The generated Stack section above lists `validation: zod` and marks the repo as a
+workspace/monorepo. Both came from `packages/code-reviewer/`, a Node CLI since removed — the web
+app depends on neither. Ignore both signals when judging UI until `uxproof sync` regenerates it.
 
 ### Known inaccuracies in the generated sections
 

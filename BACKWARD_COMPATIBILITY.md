@@ -4,7 +4,7 @@ What counts as a **protected contract surface** in 10xCards, what breaking one m
 
 ## Context that sets the bar
 
-10xCards is a single deployed web app (Cloudflare Workers) with a browser front end and no third-party API consumers. There is no published npm package (`packages/code-reviewer` is `private: true`) and no public CLI. So the compatibility risk here is **not** "someone else's client breaks" — it is:
+10xCards is a single deployed web app (Cloudflare Workers) with a browser front end and no third-party API consumers. There is no published npm package and no public CLI. So the compatibility risk here is **not** "someone else's client breaks" — it is:
 
 1. **Deploy skew** — a Worker version and a database schema that disagree for the minutes between a migration and the deploy that needs it, or a browser holding a page from the previous deploy.
 2. **The app's own coupling** — front-end code, tests, and the E2E suite that bind to routes, response shapes, and accessible names.
@@ -77,7 +77,7 @@ Env var names declared in `astro.config.mjs` under `env.schema`: `SUPABASE_URL`,
 
 ## Not protected
 
-Internal module layout, component structure, Tailwind classes, `src/lib/` helper signatures not listed above, test helpers, `packages/code-reviewer` (private, not published), and anything under `context/` — with the standing exception that `context/archive/**` and `context/foundation/archive/**` are immutable for reasons of record-keeping, not compatibility.
+Internal module layout, component structure, Tailwind classes, `src/lib/` helper signatures not listed above, test helpers, and anything under `context/` — with the standing exception that `context/archive/**` and `context/foundation/archive/**` are immutable for reasons of record-keeping, not compatibility.
 
 ## When a break is genuinely the right call
 

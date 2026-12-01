@@ -103,8 +103,7 @@ export default tseslint.config(
   includeIgnoreFile(gitignorePath),
   // Claude Code agent tooling (hooks, skills, commands) in .claude/ and .agents/ is not application
   // source and is not part of any tsconfig project — exclude it from the
-  // type-checked lint pass. `**/.claude/**` so nested package dirs (e.g.
-  // packages/code-reviewer/.claude/**) are covered too.
+  // type-checked lint pass.
   // .dependency-cruiser.cjs is a dotfile, which tsconfig's `**/*` include
   // does not match, so the type-aware parser can't find its project — ignore.
   // `.ai/**` holds agent-pipeline tooling (test-env scripts, QA helpers), not
