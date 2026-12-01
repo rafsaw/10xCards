@@ -90,18 +90,16 @@ describe("listSavedTags", () => {
 
 describe("describeTagLimit", () => {
   it("caps at MAX_TAG_LENGTH, the number parseTag also validates against", () => {
-    expect(describeTagLimit("").max).toBe(MAX_TAG_LENGTH);
     expect(MAX_TAG_LENGTH).toBe(40);
   });
 
   it("shows only a counter while there is room", () => {
-    expect(describeTagLimit("")).toEqual({ max: 40, atLimit: false, counter: "0 / 40", message: null });
-    expect(describeTagLimit("a".repeat(39))).toEqual({ max: 40, atLimit: false, counter: "39 / 40", message: null });
+    expect(describeTagLimit("")).toEqual({ atLimit: false, counter: "0 / 40", message: null });
+    expect(describeTagLimit("a".repeat(39))).toEqual({ atLimit: false, counter: "39 / 40", message: null });
   });
 
   it("explains why typing stopped once the cap is reached", () => {
     expect(describeTagLimit("a".repeat(40))).toEqual({
-      max: 40,
       atLimit: true,
       counter: "40 / 40",
       message: "Tags can be at most 40 characters; the box takes no more.",

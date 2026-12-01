@@ -4,8 +4,6 @@ export const MAX_TAG_LENGTH = 40;
 
 /** What the tag input tells the user about its length cap. */
 export interface TagLimit {
-  /** The cap the input's `maxLength` enforces: `MAX_TAG_LENGTH`, in UTF-16 units. */
-  max: number;
   /** True once the input refuses further typing. */
   atLimit: boolean;
   /** "12 / 40" — always shown under the input. */
@@ -15,17 +13,15 @@ export interface TagLimit {
 }
 
 /**
- * Describe `value` against the tag length cap. Counts UTF-16 code units, because
- * that is what the input's `maxLength` enforces: the message has to appear at the
- * moment the browser stops accepting keystrokes, or it explains nothing. This is
- * stricter than `parseTag`, which counts code points after trimming: twenty emoji
- * fill the input although the API would take forty.
+ * Describe `value` against `MAX_TAG_LENGTH`, counted in UTF-16 units as the
+ * input's `maxLength` counts them (see TagField). That is stricter than
+ * `parseTag`, which counts code points after trimming: twenty emoji fill the
+ * input although the API would take forty.
  */
 export function describeTagLimit(value: string): TagLimit {
   const max = MAX_TAG_LENGTH;
   const atLimit = value.length >= max;
   return {
-    max,
     atLimit,
     counter: `${value.length.toString()} / ${max.toString()}`,
     message: atLimit ? `Tags can be at most ${max.toString()} characters; the box takes no more.` : null,

@@ -17,7 +17,7 @@ describe("TagField", () => {
 
   // The cap's value (40) is pinned in src/lib/card-tag.test.ts; this pins the wiring.
   it("caps input at the tag limit and describes the input with the limit hint", () => {
-    expect(source).toMatch(/maxLength=\{limit\.max\}/);
+    expect(source).toMatch(/maxLength=\{MAX_TAG_LENGTH\}/);
     expect(source).toMatch(/aria-describedby=\{hintId\}/);
     expect(source).toMatch(/<p id=\{hintId\}/);
   });

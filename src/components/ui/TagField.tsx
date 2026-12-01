@@ -1,4 +1,4 @@
-import { describeTagLimit } from "@/lib/card-tag";
+import { MAX_TAG_LENGTH, describeTagLimit } from "@/lib/card-tag";
 
 export interface TagFieldProps {
   id: string;
@@ -34,7 +34,7 @@ export function TagField({ id, value, onChange, suggestions = [], disabled }: Ta
         onChange={(e) => {
           onChange(e.target.value);
         }}
-        maxLength={limit.max}
+        maxLength={MAX_TAG_LENGTH}
         aria-describedby={hintId}
         list={listId}
         disabled={disabled}
