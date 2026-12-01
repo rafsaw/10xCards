@@ -1,0 +1,151 @@
+name: Agent setup
+description: >
+  Everything an agent workflow needs before it runs an agent: Node, the repo's
+  dependencies, generated Astro types, Claude Code, a browser, and a disposable
+  database.
+
+# WHY THIS EXISTS
+#   Every agent workflow used to copy these steps, and each copy drifted. The
+#   drift was not free: a review run spent one whole check cycle discovering
+#   `npx astro sync` was missing ("Lint needs astro sync first (as CI does)"),
+#   and an implement run spent turns installing agent-browser by hand while the
+#   review run next to it gave up and hand-rolled Playwright instead. Both runs
+#   then spent a paragraph of their verdict explaining red checks that were the
+#   environment's fault, not the diff's.
+#
+#   So: one place. A step that belongs before an agent runs belongs here, not in
+#   a workflow.
+#
+# WHAT IT DELIBERATELY DOES NOT DO
+#   It does not check the repo out, and it does not touch labels, tokens or git
+#   identity. Those differ per workflow — the review checks out a PR head, the
+#   implementer a branch — and a shared action that guessed would be worse than
+#   three explicit ones.
+#
+#   It is not `ci.yml`'s setup. CI gates `main` and has its own secrets and its
+#   own order (SDLC.md's validation gate); this action serves the unattended
+#   agent runs. Where the two must agree — `npx astro sync` before any check —
+#   they now both do it, and that is the whole overlap.
+
+inputs:
+  database:
+    description: >
+      Bring a local Supabase stack up and point .env / .dev.vars at it. Turn it
+      off for a job that only reads (the spec decomposer), which saves ~90s.
+    required: false
+    default: "true"
+  browser:
+    description: >
+      Install agent-browser and Playwright's Chromium, so the agent can drive
+      the real app. Off for a job with no app to drive.
+    required: false
+    default: "true"
+  agent-browser-version:
+    description: >
+      Pinned, because it is also the browser cache's key. Floating this would
+      silently miss the cache on every agent-browser release.
+    required: false
+    default: "0.45.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+        cache: npm
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+
+    - name: Generate Astro types
+      # `npm run lint`, `npm run build` and `astro check` all read .astro/types.
+      # Without this they fail on a fresh checkout for reasons that have nothing
+      # to do with the change, and the agent pays a full check cycle to find out.
+      # `ci.yml` runs this for the same reason.
+      shell: bash
+      run: npx astro sync
+
+    - name: Install Claude Code
+      shell: bash
+      run: npm install -g @anthropic-ai/claude-code
+
+    - name: Restore the browser cache
+      if: inputs.browser == 'true'
+      uses: actions/cache@v4
+      with:
+        # agent-browser keeps Chrome for Testing per version under
+        # ~/.agent-browser/browsers; Playwright keeps its Chromium under
+        # ~/.cache/ms-playwright. Together ~700MB, downloaded on every run
+        # without this.
+        path: |
+          ~/.agent-browser/browsers
+          ~/.cache/ms-playwright
+        key: agent-browsers-${{ runner.os }}-ab${{ inputs.agent-browser-version }}-${{ hashFiles('package-lock.json') }}
+        restore-keys: |
+          agent-browsers-${{ runner.os }}-ab${{ inputs.agent-browser-version }}-
+
+    - name: Install the browsers
+      if: inputs.browser == 'true'
+      shell: bash
+      env:
+        AB_VERSION: ${{ inputs.agent-browser-version }}
+      run: |
+        set -euo pipefail
+        # docs/agents/agent-browser.md tells the agent this CLI is available.
+        # Until this step existed, that was only true when the agent installed
+        # it mid-run.
+        npm install -g "agent-browser@${AB_VERSION}"
+        # --with-deps brings the browser's system libraries in. Doing it here
+        # means Playwright's install below can skip its own apt pass: both
+        # drive Chromium and want the same libraries.
+        agent-browser install --with-deps
+        # playwright.config.ts uses devices["Desktop Chrome"], which is
+        # Playwright's bundled Chromium, and `npm ci` does not download it. So
+        # `npm run test:e2e` needs this, and without it the suite fails on a
+        # missing executable rather than on the code.
+        npx playwright install chromium
+
+    - name: Start a disposable database
+      if: inputs.database == 'true'
+      shell: bash
+      # The agent gets a real database, because half of this repo's checks need
+      # one. It is disposable: a fresh one, migrated and seeded, on every run.
+      # Nothing here outlives the runner.
+      run: |
+        set -euo pipefail
+
+        # Only what the app and the checks actually reach for. The app makes no
+        # call to storage or realtime, there is no supabase/functions/, and the
+        # E2E suite mints its confirmed user through the admin API
+        # (tests/e2e/auth.setup.ts) rather than reading a mailbox. That leaves
+        # postgres, gotrue, postgrest and the kong gateway the others sit
+        # behind. Every image left out is an image not pulled -- which is the
+        # point: a run once died on `error from registry: Rate exceeded` while
+        # pulling four of these.
+        exclude=realtime,storage-api,imgproxy,mailpit,studio,postgres-meta,edge-runtime,logflare,vector,supavisor
+
+        start() {
+          # Applies supabase/migrations/ and then supabase/seed.sql, which
+          # leaves one confirmed user the agent can sign in with.
+          npx supabase start -x "$exclude"
+        }
+
+        # One retry, because the failure this guards against is transient and
+        # expensive: a Docker Hub rate limit leaves the stack half-up, the next
+        # container cannot bind its port ("address already in use"), and a
+        # 13-minute review run is lost before it starts. `stop --no-backup`
+        # clears the containers and volumes the failed attempt left behind, so
+        # the retry starts from nothing.
+        if ! start; then
+          echo "::warning::\`supabase start\` failed. Clearing the half-started stack and retrying once."
+          npx supabase stop --no-backup || true
+          start
+        fi
+
+        # Writes SUPABASE_URL / SUPABASE_KEY / SUPABASE_SERVICE_ROLE_KEY into
+        # .env and .dev.vars: where the app, the Vitest integration suite and
+        # the Playwright suite all read them from.
+        npm run db:env

@@ -55,6 +55,21 @@ When a literal appears in both the code and a test that greps the code, say whic
 - `prettier-plugin-tailwindcss` reorders class strings, so write the assertion against formatted source, never against what you typed.
 - A test rewritten to match a change it was meant to catch has stopped being a test. Changing the assertion is fine when the contract changed on purpose; say so.
 
+## Assert on rendered output, not on source text
+
+Thirteen test files in `src/` read their own subject with `readFileSync` and match its source text. That pattern is load-bearing for `.astro` — no runner in this repo executes frontmatter — and it is fine for anything structural: that a string is present, that an import has a given shape, that a class name survived a refactor.
+
+It is not fine for a claim about behaviour. A grep for `aria-live` proves the characters exist, not that the live region holds what the user hears; `review-paper.test.ts` is named for the page it greps precisely because that is the limit of what it checks. Two things follow:
+
+- **A behavioural claim renders.** `renderToStaticMarkup` from `react-dom/server` works under `vitest.config.ts`'s `environment: "node"` with no jsdom or RTL harness, so "no DOM runner here" is not a reason to grep. Render the component, read the markup, assert on that. The test name has to be honest about which one it did — a source grep named "announces only the at-limit message" claims more than it can see.
+- **A source-text test is outside the mutation gate.** Stryker's instrumentation rewrites the very text the test reads, so the dry run fails and the file is skipped (AGENTS.md says so, and `src/lib/review-hint.ts` is the worked example). Every grep-only test is therefore a file no mutant is ever thrown at. That is the cost; pay it only where rendering cannot reach.
+
+## UI copy lives with the component
+
+A user-visible string belongs in the component that shows it. `src/lib/` is shared domain logic — parsing, validation, the Supabase queries a route needs — and a file there changes for API reasons. Push a counter's format or a limit's wording into it and it changes for wording reasons too, which is the Divergent Change smell with a long fuse: `card-tag.ts` owns `MAX_TAG_LENGTH` and `parseTag` because the API validates against them, and that is not a reason for it to own the sentence the input shows at the cap.
+
+The constant and the sentence are different things, and the pull to co-locate them is the trap. Share the number, keep the words: the component imports `MAX_TAG_LENGTH` and writes its own copy. A string that genuinely has two component callers is a real question — answer it with a shared component, not a shared `lib` export.
+
 ## A module's interface is its root files
 
 `src/modules/*` are deep modules: a lot of behaviour behind a small interface, where the interface is the module's **entry points** — the files at the module root — and anything in a subfolder is implementation. `npm run lint:boundaries` (dependency-cruiser, a CI step next to `lint`) errors on a deep import, and `src/modules/README.md` states the four rules. Three things it cannot decide are left here.

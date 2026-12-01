@@ -159,7 +159,7 @@ jobs:
     if: >-
       github.event_name != 'issues' ||
       github.event.label.name == 'agent:implement-spec'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
 
     outputs:
@@ -272,7 +272,7 @@ jobs:
   decompose:
     needs: survey
     if: needs.survey.outputs.mode == 'decompose'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     env:
@@ -294,17 +294,13 @@ jobs:
             --jq '"# " + .title + "\n\n" + .body' > /tmp/spec.md
           cat /tmp/spec.md
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+      - name: Set the run up
+        # No database and no browser: this job only reads the spec and writes
+        # issues. Skipping the stack saves ~90s.
+        uses: ./.github/actions/agent-setup
         with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code
+          database: "false"
+          browser: "false"
 
       - name: Decompose the spec into a queue
         env:
@@ -383,7 +379,7 @@ jobs:
   implement:
     needs: survey
     if: needs.survey.outputs.mode == 'implement'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     env:
@@ -400,33 +396,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code
-
-      - name: Start a disposable database
-        # The agent gets a real database, because half of this repo's checks
-        # need one. It is disposable: a fresh one, migrated and seeded, on
-        # every run.
-        run: |
-          set -euo pipefail
-          # Brings a local Supabase stack up on the runner (Docker is
-          # preinstalled), applying supabase/migrations/ and then
-          # supabase/seed.sql -- which leaves one confirmed user the agent can
-          # sign in with. Nothing here outlives the runner.
-          npx supabase start
-          # Writes SUPABASE_URL / SUPABASE_KEY / SUPABASE_SERVICE_ROLE_KEY into
-          # .env and .dev.vars: where the app, the Vitest integration suite and
-          # the Playwright suite all read them from.
-          npm run db:env
+      - name: Set the run up
+        # .github/actions/agent-setup: Node, deps, Astro types, Claude Code, a
+        # browser and a disposable database. Shared with the other agent
+        # workflows, so none of them drifts from the others again.
+        uses: ./.github/actions/agent-setup
 
       - name: Claim the ticket
         # Moving the label first is what stops a cron tick that lands during a
@@ -630,7 +604,7 @@ jobs:
       always() &&
       needs.survey.result == 'success' &&
       contains(fromJSON('["decompose", "implement"]'), needs.survey.outputs.mode)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
 
     steps:

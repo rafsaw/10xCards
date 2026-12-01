@@ -88,7 +88,7 @@ jobs:
   implement:
     # Every other label on every other issue stops here, for free.
     if: github.event.label.name == 'agent:implement'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     env:
@@ -120,33 +120,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code
-
-      - name: Start a disposable database
-        # The agent gets a real database, because half of this repo's checks
-        # need one. It is disposable: a fresh one, migrated and seeded, on
-        # every run.
-        run: |
-          set -euo pipefail
-          # Brings a local Supabase stack up on the runner (Docker is
-          # preinstalled), applying supabase/migrations/ and then
-          # supabase/seed.sql -- which leaves one confirmed user the agent can
-          # sign in with. Nothing here outlives the runner.
-          npx supabase start
-          # Writes SUPABASE_URL / SUPABASE_KEY / SUPABASE_SERVICE_ROLE_KEY into
-          # .env and .dev.vars: where the app, the Vitest integration suite and
-          # the Playwright suite all read them from.
-          npm run db:env
+      - name: Set the run up
+        # .github/actions/agent-setup: Node, deps, Astro types, Claude Code, a
+        # browser and a disposable database. Shared with the other agent
+        # workflows, so none of them drifts from the others again.
+        uses: ./.github/actions/agent-setup
 
       - name: Open the branch
         id: branch

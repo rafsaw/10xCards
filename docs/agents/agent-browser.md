@@ -12,6 +12,10 @@ npm install -g agent-browser
 agent-browser install
 ```
 
+In the agent workflows this is already done: `.github/actions/agent-setup`
+installs the CLI and caches its browser, so `agent-browser` is on the PATH
+when the run starts.
+
 ## Signing in
 
 Every route except `/` and `/auth/*` needs a signed-in user. Mint a throwaway

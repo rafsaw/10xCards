@@ -18,7 +18,8 @@ Read CODING_STANDARDS.md.
   pushes and opens the pull request.
 - Leave `.github/` untouched.
 - When the change shows in the UI, save a before and an after screenshot as
-  PNGs in /tmp/evidence/.
+  PNGs in /tmp/evidence/. `agent-browser` is installed on this runner, and
+  `docs/agents/agent-browser.md` is how to drive the app with it.
 
 Write /tmp/pr-body.md in the voice of the `pr` skill: what the ticket asked
 for, what you built, what you deliberately left out. In its Evidence section,

@@ -153,6 +153,8 @@ function expandSkill(command: string): string {
 
 Place each visual next to the short text it supports. Keep only the calls, files, props, states, and boundaries needed to answer the user's current question or the options to resolve the current discussion point.
 
+Name anything permanent you added that the ticket did not ask for — a counter under a field, a new empty state, an extra line of helper text. It may well be an improvement, but it is now on every screen that renders it, and the reviewer cannot tell a deliberate addition from scope creep unless you say which it is. One line: what you added, where it shows, and why you kept it.
+
 You may use one of these, you may use several, it is unlikely you will use all of them. Use your judgement and don't overwhelm the user.
 
 ### Evidence

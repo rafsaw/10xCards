@@ -23,7 +23,8 @@ Read CODING_STANDARDS.md.
   request.
 - Leave `.github/` untouched.
 - When the change shows in the UI, save a before and an after screenshot as
-  PNGs in /tmp/evidence/.
+  PNGs in /tmp/evidence/. `agent-browser` is installed on this runner, and
+  `docs/agents/agent-browser.md` is how to drive the app with it.
 
 **Leave `purchases.created_at` and `courses.instructor_id` unindexed**, on
 purpose. If your ticket's report is slow, say so in your summary and leave it
