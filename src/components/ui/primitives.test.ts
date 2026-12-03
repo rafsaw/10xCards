@@ -149,9 +149,9 @@ describe("criterion 5 — rounded-paper is confined to src/components/ui/", () =
   // bespoke red notice paragraph — left with the glass, and the Paper replacements
   // (Button, Notice) carry their radius under src/components/ui/ instead. The two
   // new page-local components introduce no radius at all.
-  // 34 = 29 plus 5 from the landing redesign (issue #143): index.astro's two top-bar links
+  // 33 = 29 plus 4 from the landing redesign (issue #143): index.astro's two top-bar links
   // take Topbar's focus-ring radius, its sample card reuses ReviewSession's card surface,
-  // its rating labels carry one, and index.test.ts quotes the card surface class once.
+  // and its rating labels carry one. index.test.ts reads that surface from ReviewSession.
   // 29 = 28 plus 1 from the card-lesson-tag increment: TagField.tsx repeats Field's control recipe once.
   // 28 = 29 minus 1 from the same increment's Phase 3: ui/LibBadge.astro, a starter badge
   // with no consumer in src/ or tests/, was deleted outright rather than given an invented
@@ -167,12 +167,12 @@ describe("criterion 5 — rounded-paper is confined to src/components/ui/", () =
   // was deleted in favour of the registry's Notice, which carries its radius under
   // src/components/ui/. Note this counter reads every file under src/ including this one,
   // so a comment here may not spell the utility names out literally.
-  it("rounded-(md|lg|xl) occurrences across src/ are accounted for at 34", () => {
+  it("rounded-(md|lg|xl) occurrences across src/ are accounted for at 33", () => {
     const count = srcFiles.reduce((total, file) => {
       const matches = readFileSync(file, "utf8").match(/rounded-(md|lg|xl)\b/g) ?? [];
       return total + matches.length;
     }, 0);
-    expect(count).toBe(34);
+    expect(count).toBe(33);
   });
 
   // The invariant this guards is "the transitional Paper radius does not spread by

@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 
 const PAGES_DIR = fileURLToPath(new URL(".", import.meta.url));
 const page = readFileSync(join(PAGES_DIR, "index.astro"), "utf8");
+const reviewSession = readFileSync(join(PAGES_DIR, "../components/review/ReviewSession.tsx"), "utf8");
 
 /**
  * The page with its Astro comment blocks removed.
@@ -129,8 +130,12 @@ describe("AC4 — the landing is a wordmark bar, a hero, the loop's three steps 
   });
 
   it("shows a sample card on the review screen's card surface, both faces in the content serif", () => {
+    // ReviewSession leads: the surface is read from it, so a change there fails here
+    // instead of leaving the landing's copy behind.
+    const surface = /<div className="([^"]*\bbg-card\b[^"]*)">/.exec(reviewSession)?.[1];
+    expect(surface).toBeDefined();
     const figure = /<figure\b[\s\S]*?<\/figure>/.exec(markup)?.[0] ?? "";
-    expect(figure).toMatch(/class="border-border bg-card space-y-3 rounded-lg border p-6"/);
+    expect(figure).toContain(`class="${surface ?? ""}"`);
     expect(figure).toMatch(/>Front</);
     expect(figure).toMatch(/>Back</);
     expect(figure.match(/text-title mt-1 font-serif/g) ?? []).toHaveLength(2);
@@ -138,7 +143,11 @@ describe("AC4 — the landing is a wordmark bar, a hero, the loop's three steps 
   });
 
   it("names the four ratings the review screen offers, as text rather than controls", () => {
-    expect(page).toMatch(/const ratings = \["Again", "Hard", "Good", "Easy"\];/);
+    // ReviewSession leads: each rating button there is a label followed by its key hint.
+    const offered = [...reviewSession.matchAll(/^\s*(\w+) <KeyHint>\d<\/KeyHint>/gm)].map((m) => m[1]);
+    const shown = [...(/const ratings = \[([^\]]*)\]/.exec(page)?.[1].matchAll(/"(\w+)"/g) ?? [])].map((m) => m[1]);
+    expect(offered).toEqual(["Again", "Hard", "Good", "Easy"]);
+    expect(shown).toEqual(offered);
     const figure = /<figure\b[\s\S]*?<\/figure>/.exec(markup)?.[0] ?? "";
     expect(figure).not.toMatch(/<button\b/);
     expect(figure).not.toMatch(/<a\b/);
