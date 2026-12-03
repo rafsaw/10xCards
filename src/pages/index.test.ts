@@ -91,7 +91,7 @@ describe("AC4 — the landing is a wordmark bar, a hero, the loop's three steps 
     expect(header).toMatch(/<a\s+href="\/auth\/signin"[^>]*>Sign in<\/a\s*>/);
   });
 
-  it("lays the page out in a left-anchored wide column, not the centred 66ch reading column", () => {
+  it("lays the page out in a wide max-w-5xl column with no centred text, not the 66ch reading column", () => {
     expect(markup).not.toMatch(/max-w-content/);
     expect(markup).toMatch(/<main class="[^"]*\bmax-w-5xl\b[^"]*">/);
     expect(markup).toMatch(/md:grid-cols-2/);
