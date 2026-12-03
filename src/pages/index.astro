@@ -1,32 +1,120 @@
 ---
 import Layout from "@/layouts/Layout.astro";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { buttonVariants } from "@/components/ui/button";
 
 if (Astro.locals.user) {
   return Astro.redirect("/dashboard");
 }
+
+const steps = [
+  {
+    number: "01",
+    title: "Paste",
+    body: "Drop in a passage you're reading — anything from 200 to 8,000 characters.",
+  },
+  {
+    number: "02",
+    title: "Decide",
+    body: "The AI drafts question-and-answer pairs. Accept or reject each one; only what you save becomes a card.",
+  },
+  {
+    number: "03",
+    title: "Review",
+    body: "Rate each due card Again, Hard, Good or Easy. SM-2 brings it back sooner if you struggled, later if you knew it.",
+  },
+];
+
+const ratings = ["Again", "Hard", "Good", "Easy"];
 ---
 
 {
-  /* A gateway, not a landing page. The product's v1 audience is one person dogfooding,
-    so positioning copy for an audience of one is work nobody asked for; what a
-    signed-out visitor needs here is the name, one sentence naming the job, and a way
-    in. The description is a placeholder by construction — it lives on exactly one line
-    in exactly one file, and anyone with a better one overwrites it without ceremony.
+  /* The landing for a signed-out visitor: a wordmark bar, a hero that names the job with
+    a sample card beside it, the three steps of the loop, and a way in. It stays a static
+    Paper page — no island, no shadow, no svg — so the sample card is the review screen's
+    card surface written out in markup, not a screenshot.
 
-    No island: `<a class:list={buttonVariants()}>` is the link-as-button pattern
-    dashboard.astro already uses, chosen over `<Button asChild>` because the latter
-    would drag React onto a static page. */
+    `<a class:list={buttonVariants()}>` is the link-as-button pattern dashboard.astro
+    already uses, chosen over `<Button asChild>` because the latter would drag React onto
+    a static page. */
 }
-<Layout>
-  <div class="bg-background text-foreground min-h-screen p-4">
-    <div class="max-w-content mx-auto space-y-6 py-8">
-      <PageHeader title="10xCards" description="Paste what you're reading. Keep the cards worth keeping." />
-      <div class="flex flex-col gap-3 sm:flex-row">
-        <a href="/auth/signin" class:list={buttonVariants()}>Sign in</a>
-        <a href="/auth/signup" class:list={buttonVariants({ variant: "outline" })}>Create account</a>
+<Layout title="10xCards — flashcards from what you're reading">
+  <div class="bg-background text-foreground flex min-h-screen flex-col">
+    <header class="border-border border-b">
+      <div class="mx-auto flex min-h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-8">
+        <a
+          href="/"
+          class="text-title focus-visible:ring-ring rounded-md font-sans font-bold outline-none focus-visible:ring-[3px]"
+          >10xCards</a
+        >
+        <a
+          href="/auth/signin"
+          class="text-link focus-visible:ring-ring rounded-md text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
+          >Sign in</a
+        >
       </div>
-    </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-5xl flex-1 px-4 sm:px-8">
+      <section class="grid items-center gap-10 py-12 sm:py-20 md:grid-cols-2 md:gap-16">
+        <div class="space-y-6">
+          <p class="text-meta text-muted-foreground tracking-wide uppercase">AI-assisted spaced repetition</p>
+          <h1 class="text-display text-foreground max-w-[18ch] font-sans font-bold">
+            Paste what you're reading. Keep the cards worth keeping.
+          </h1>
+          <p class="text-body text-muted-foreground max-w-[46ch]">
+            10xCards turns a passage into draft flashcards. You choose which ones stay, and a review schedule brings
+            each card back when it's due.
+          </p>
+          <div class="flex flex-col gap-3 sm:flex-row">
+            <a href="/auth/signup" class:list={buttonVariants({ size: "lg" })}>Create account</a>
+            <a href="/auth/signin" class:list={buttonVariants({ variant: "outline", size: "lg" })}>Sign in</a>
+          </div>
+        </div>
+
+        <figure class="space-y-3">
+          <div class="border-border bg-card space-y-3 rounded-lg border p-6">
+            <div>
+              <p class="text-meta text-muted-foreground tracking-wide uppercase">Front</p>
+              <p class="text-foreground text-title mt-1 font-serif">What does a spaced-repetition schedule decide?</p>
+            </div>
+            <div class="border-border border-t pt-3">
+              <p class="text-meta text-muted-foreground tracking-wide uppercase">Back</p>
+              <p class="text-foreground text-title mt-1 font-serif">
+                When you see a card next — sooner if you forgot it, later if you knew it.
+              </p>
+            </div>
+            <ul class="border-border flex flex-wrap gap-2 border-t pt-3" aria-label="Ratings">
+              {
+                ratings.map((rating) => (
+                  <li class="border-border text-meta text-muted-foreground rounded-md border px-3 py-1">{rating}</li>
+                ))
+              }
+            </ul>
+          </div>
+          <figcaption class="text-meta text-muted-foreground">A card, as the review screen shows it.</figcaption>
+        </figure>
+      </section>
+
+      <section aria-labelledby="how-it-works" class="border-border border-t py-12 sm:py-16">
+        <h2 id="how-it-works" class="text-title font-semibold">How it works</h2>
+        <ol class="mt-8 grid gap-8 sm:grid-cols-3">
+          {
+            steps.map((step) => (
+              <li class="space-y-2">
+                <p class="text-meta text-muted-foreground font-mono">{step.number}</p>
+                <h3 class="text-body font-semibold">{step.title}</h3>
+                <p class="text-body text-muted-foreground">{step.body}</p>
+              </li>
+            ))
+          }
+        </ol>
+      </section>
+    </main>
+
+    <footer class="border-border border-t">
+      <div class="text-meta text-muted-foreground mx-auto max-w-5xl px-4 py-6 sm:px-8">
+        10xCards — flashcards from what you're reading.
+      </div>
+    </footer>
   </div>
 </Layout>
