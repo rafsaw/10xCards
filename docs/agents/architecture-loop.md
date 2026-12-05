@@ -4,9 +4,10 @@ A loop in the software factory that turns the codebase itself into tickets. Each
 
 There can be several **variants** of the loop, one workflow each. Only one is on at a time.
 
-| Variant id                      | Workflow                                   | What it runs                                                                 |
-| ------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- |
-| `improve-codebase-architecture` | `.github/workflows/agent-architecture.yml` | the `improve-codebase-architecture` skill, unattended (no HTML, no grilling) |
+| Variant id                                | Workflow                                             | What it runs                                                                                                                                                    |
+| ----------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `improve-codebase-architecture`           | `.github/workflows/agent-architecture.yml`           | the `improve-codebase-architecture` skill, unattended (no HTML, no grilling)                                                                                    |
+| `improve-codebase-architecture-implement` | `.github/workflows/agent-architecture-implement.yml` | the same skill, plus a verdict per candidate; ready ones go straight to the implementer. See [architecture-loop-implement.md](./architecture-loop-implement.md) |
 
 Every setting lives in `architecture-loop.config.json` at the repo root.
 

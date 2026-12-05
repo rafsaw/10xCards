@@ -6,10 +6,16 @@
       "workflow": ".github/workflows/agent-architecture.yml",
       "minStrength": "strong",
       "maxNewIssuesPerRun": 3
+    },
+    "improve-codebase-architecture-implement": {
+      "workflow": ".github/workflows/agent-architecture-implement.yml",
+      "minStrength": "strong",
+      "maxNewIssuesPerRun": 3
     }
   },
   "notes": {
     "doc": "docs/agents/architecture-loop.md explains the loop, how to switch it on and off, how to start its clock, and how to add a variant.",
+    "variants.improve-codebase-architecture-implement": "The variant that also gives each candidate a verdict and labels the ready ones `agent:implement`. Its maxNewIssuesPerRun is also the most implementer runs one run can start. docs/agents/architecture-loop-implement.md explains it and how to switch between the variants.",
     "activeVariant": "The one variant that is on. A variant's workflow does nothing, by hand or on a clock, unless its id is here. \"off\" turns every variant off. One string, so two variants can never both be on.",
     "schedule": "Not set here. The schedule is the commented-out `cron:` line in each variant's workflow (`on.schedule`): Actions reads cron only from the workflow file, before any step runs. Uncomment it to start the clock; until then runs start only by hand.",
     "maxOpenCandidates": "The run stops, green and having done nothing, when MORE than this many open issues carry `arch-candidate`. Human review is the scarce resource this protects.",

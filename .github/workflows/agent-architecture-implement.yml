@@ -1,0 +1,355 @@
+name: Agent — Architecture Candidates (improve-codebase-architecture-implement)
+
+# A second variant of the architecture loop. It runs like
+# agent-architecture.yml, and also gives every candidate a verdict: ready for
+# the implementer, or needs a human. Ready ones go to the implementer with no
+# human in between; the human reads the PR before it merges.
+#
+# THE WHOLE STORY — this variant, switching variants, the schedule — IS IN
+#   docs/agents/architecture-loop-implement.md. The loop and its settings are
+#   in docs/agents/architecture-loop.md. This header says what the file does.
+#
+# WHAT IT DOES
+#   gate   As in agent-architecture.yml: stops, green, when this variant is not
+#          `activeVariant`, or when MORE than `maxOpenCandidates` issues are
+#          open with `arch-candidate`.
+#   scan   As in agent-architecture.yml, with this variant's agent, which also
+#          returns a verdict and its reason for each candidate.
+#   file   As in agent-architecture.yml: checks, selects, opens one issue per
+#          survivor, labelled `arch-candidate`, the verdict in its body. A
+#          `ready` verdict stands only when the candidate is `strong` and has
+#          no ADR conflict; anything else becomes `needs-human` here, whatever
+#          the agent said. Then it labels every ready issue `agent:implement`,
+#          with FACTORY_PAT, which starts agent-implement.yml once per issue.
+#
+#   Then the run ends. Each implementer run opens a draft PR and hands it to
+#   agent-review.yml; a human merges it, and `Closes #<n>` closes the issue.
+#   A needs-human issue waits, as in the base variant, for a human to close it
+#   or label it `agent:implement`.
+#
+#   The agent is a Sandcastle script:
+#   .sandcastle/agent-workflows/architecture-implement/scan.ts, with its
+#   prompt and its output schema next to it.
+#
+# WHAT IS CONFIGURABLE, AND WHERE
+#   architecture-loop.config.json, as for every variant: `activeVariant`,
+#   `maxOpenCandidates`, and `variants.improve-codebase-architecture-implement`.
+#   The schedule is the commented-out cron line in the `on:` block.
+#
+# WHAT IT NEEDS
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN — the agent's auth token.
+#   secrets.FACTORY_PAT — the factory's one token, for one step: adding
+#     `agent:implement`. A label applied with GITHUB_TOKEN lands and starts no
+#     workflow, so the implementer would never wake. Nothing else in this file
+#     holds it.
+#   secrets.GITHUB_TOKEN — supplied by Actions: reads issues, opens them.
+#   The `arch-candidate` and `agent:implement` labels are created on first use.
+#
+# WHERE THE TOKENS GO
+#   As in agent-architecture.yml: the agent holds no token, and only the file
+#   job writes, reading the candidates as data. FACTORY_PAT is in the
+#   environment of the labelling step alone, which runs `gh` on issue numbers
+#   this job has just created, and nothing from the repo.
+
+on:
+  # NO CLOCK YET: runs start by hand. The cron line below IS the schedule
+  # setting. Actions reads it from this file before any step runs, so it cannot
+  # come from architecture-loop.config.json.
+  #
+  # TO START THE CLOCK: uncomment the two lines below and merge to `main`. As
+  # written, it runs on Mondays at 05:41 UTC (minute hour day-of-month month
+  # day-of-week). The odd minute keeps it off the top-of-hour queue where
+  # scheduled runs pile up. A clocked run still passes the gate, so it does
+  # nothing unless this variant is `activeVariant`. If you switch variants,
+  # move the clock with it: docs/agents/architecture-loop-implement.md.
+  #
+  # schedule:
+  #   - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+# Every variant of this loop uses this group, so two runs, of one variant or
+# of two, never scan at once and file the same candidate twice. Never
+# cancelled: a queued run waits, then counts the open issues again.
+concurrency:
+  group: agent-architecture
+  cancel-in-progress: false
+
+env:
+  # This workflow's identity. Not a setting: the setting is `activeVariant`.
+  VARIANT: improve-codebase-architecture-implement
+  CONFIG: architecture-loop.config.json
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    permissions:
+      contents: read # the config file
+      issues: read # counting the open candidates
+
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+      min_strength: ${{ steps.gate.outputs.min_strength }}
+      max_new: ${{ steps.gate.outputs.max_new }}
+
+    steps:
+      - name: Checkout the config
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: ${{ env.CONFIG }}
+          sparse-checkout-cone-mode: false
+
+      - name: Decide
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          stop() {
+            echo "::notice::Not running: $1"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          # A config this job cannot read is a red run, not a silent stop:
+          # somebody meant to change a setting and it did not take.
+          jq -e --arg v "$VARIANT" '
+            (.activeVariant | type == "string")
+            and (.maxOpenCandidates | type == "number" and . >= 0 and floor == .)
+            and (if .activeVariant == $v then
+                   (.variants[$v].minStrength | IN("strong","worth-exploring","speculative"))
+                   and (.variants[$v].maxNewIssuesPerRun | type == "number" and . >= 1 and floor == .)
+                 else true end)
+          ' "$CONFIG" > /dev/null || {
+            echo "::error::$CONFIG is malformed. docs/agents/architecture-loop.md lists every setting."
+            exit 1
+          }
+
+          active="$(jq -r .activeVariant "$CONFIG")"
+          [ "$active" = "$VARIANT" ] || stop "activeVariant is '$active', and this workflow is '$VARIANT'."
+
+          max_open="$(jq -r .maxOpenCandidates "$CONFIG")"
+          open="$(gh issue list --state open --label arch-candidate --limit 500 --json number --jq length)"
+          echo "Open arch-candidate issues: $open (stop above $max_open)"
+          [ "$open" -le "$max_open" ] || stop "$open open arch-candidate issues is more than maxOpenCandidates ($max_open)."
+
+          {
+            echo "go=true"
+            echo "min_strength=$(jq -r --arg v "$VARIANT" '.variants[$v].minStrength' "$CONFIG")"
+            echo "max_new=$(jq -r --arg v "$VARIANT" '.variants[$v].maxNewIssuesPerRun' "$CONFIG")"
+          } >> "$GITHUB_OUTPUT"
+
+  scan:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    permissions:
+      contents: read # the checkout
+      issues: read # the existing candidates, listed before the agent exists
+
+    outputs:
+      candidates: ${{ steps.out.outputs.json }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # The skill walks `git log` for hot spots.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: List the existing candidates
+        env:
+          # The token, before the agent exists. Nothing after this step has it.
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Comments only from people with write access: a rejection reason
+          # from a maintainer belongs in front of the agent, a stranger's text
+          # does not.
+          filter='map(.comments |= map(select(.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")) | {author: .author.login, body}))'
+          fields=number,title,body,state,stateReason,closedAt,labels,comments
+          mkdir -p /tmp/architecture
+          gh issue list --state open --label arch-candidate --limit 500 --json "$fields" | jq "$filter" > /tmp/architecture/open.json
+          gh issue list --state closed --label arch-candidate --limit 100 --json "$fields" | jq "$filter" > /tmp/architecture/closed.json
+          jq -s '{open: .[0], closed: .[1]}' /tmp/architecture/open.json /tmp/architecture/closed.json \
+            > /tmp/architecture/existing.json
+          jq -r '"Existing: \(.open | length) open, \(.closed | length) closed."' /tmp/architecture/existing.json
+
+      - name: Set the run up
+        # Read-only scan: no app to drive, no database to query.
+        uses: ./.github/actions/agent-setup
+        with:
+          database: "false"
+          browser: "false"
+
+      - name: Scan
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OUTPUT_DIR: ${{ runner.temp }}
+          MIN_STRENGTH: ${{ needs.gate.outputs.min_strength }}
+          MAX_NEW: ${{ needs.gate.outputs.max_new }}
+        run: npx tsx .sandcastle/agent-workflows/architecture-implement/scan.ts
+
+      - name: Hand the candidates to the file job
+        id: out
+        run: |
+          set -euo pipefail
+          echo "json=$(jq -c . "$RUNNER_TEMP/candidates.json")" >> "$GITHUB_OUTPUT"
+
+  file:
+    needs: [gate, scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    # No checkout and no agent. The only job that can write.
+    permissions:
+      issues: write
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Check and select
+        env:
+          # Through env, never pasted into the script: the candidates were
+          # written by an agent that has just read a pile of issue text.
+          CANDIDATES: ${{ needs.scan.outputs.candidates }}
+          MIN_STRENGTH: ${{ needs.gate.outputs.min_strength }}
+          MAX_NEW: ${{ needs.gate.outputs.max_new }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$CANDIDATES" > /tmp/candidates.json
+          jq -e 'type == "object" and (.candidates | type == "array")' /tmp/candidates.json > /dev/null \
+            || { echo "::error::The scan returned no candidate list. Nothing was filed." >&2; exit 1; }
+
+          # Every rule, written as "what is wrong". A bad entry refuses the
+          # whole list: nothing is filed and the run goes red.
+          jq -r '
+            .candidates[] as $c
+            | [
+                (if ($c.strength | IN("strong","worth-exploring","speculative")) | not
+                 then "Unknown strength: \($c.strength)" else empty end),
+                (if (($c.title // "") | test("\\S")) | not then "A candidate has no title." else empty end),
+                (if (($c.files // []) | length) == 0 then "\($c.title): no files." else empty end),
+                ($c | (.problem, .solution, .benefits) | select((. // "") | test("\\S") | not)
+                 | "\($c.title): an empty problem, solution or benefits."),
+                (if ($c.verdict | IN("ready","needs-human")) | not
+                 then "\($c.title): unknown verdict: \($c.verdict)" else empty end),
+                (if (($c.verdict_reason // "") | test("\\S")) | not then "\($c.title): no verdict reason." else empty end)
+              ][]
+          ' /tmp/candidates.json > /tmp/problems.txt
+          if [ -s /tmp/problems.txt ]; then
+            echo "::error::Refusing the candidates. Nothing was filed." >&2
+            cat /tmp/problems.txt >&2
+            exit 1
+          fi
+
+          # The selection, deterministic, on values the agent chose: strong
+          # enough, a title nobody has used, strongest first, at most MAX_NEW.
+          gh issue list --state all --label arch-candidate --limit 1000 --json title \
+            --jq '[.[].title | ascii_downcase]' > /tmp/taken.json
+          jq --arg min "$MIN_STRENGTH" --argjson max "$MAX_NEW" --slurpfile taken /tmp/taken.json '
+            {"strong": 3, "worth-exploring": 2, "speculative": 1} as $rank
+            | [.candidates | to_entries[] | .value + {order: .key}]
+            | map(select($rank[.strength] >= $rank[$min]))
+            | map(select((.title | ascii_downcase) as $t | $taken[0] | any(. == $t) | not))
+            | sort_by(-$rank[.strength], .order)
+            | .[:$max]
+            # The brake on the verdict, whatever the agent said: only a strong
+            # candidate with no ADR conflict goes to the implementer unread.
+            | map(if .verdict == "ready" and (.strength != "strong" or .adr_conflict)
+                  then .verdict = "needs-human" | .downgraded = true else . end)
+          ' /tmp/candidates.json > /tmp/selected.json
+
+          echo "Returned $(jq '.candidates | length' /tmp/candidates.json), filing $(jq length /tmp/selected.json) (minStrength $MIN_STRENGTH, at most $MAX_NEW)."
+          jq -r '.candidates[] | "  [\(.strength), \(.verdict)] \(.title)"' /tmp/candidates.json
+          echo "Ready for the implementer: $(jq '[.[] | select(.verdict == "ready")] | length' /tmp/selected.json)."
+
+      - name: Open the issues
+        run: |
+          set -euo pipefail
+          [ "$(jq length /tmp/selected.json)" -gt 0 ] || { echo "Nothing cleared the bar. No issue opened."; exit 0; }
+
+          gh label create "arch-candidate" --color 0E8A16 \
+            --description "An architecture candidate for a human to close or hand to agent:implement" || true
+
+          : > /tmp/ready.txt
+
+          for i in $(jq -r 'keys[]' /tmp/selected.json); do
+            jq -r --argjson i "$i" --arg variant "$VARIANT" --arg run "$RUN_URL" '
+              .[$i] as $c
+              | {"strong": "Strong", "worth-exploring": "Worth exploring", "speculative": "Speculative"} as $badge
+              | [
+                  "<!-- arch-candidate:variant=\($variant) verdict=\($c.verdict) -->",
+                  "**Strength:** \($badge[$c.strength]) · filed by the `\($variant)` loop ([run](\($run)))",
+                  "",
+                  (if $c.verdict == "ready"
+                   then "**Verdict:** ready to implement · handed to the implementer (`agent:implement`)"
+                   else "**Verdict:** needs a human" end),
+                  "",
+                  $c.verdict_reason,
+                  (if $c.downgraded
+                   then "\n_The agent said ready. The workflow sends to the implementer only strong candidates with no ADR conflict, so this one waits for a human._"
+                   else empty end),
+                  "",
+                  "## Files", "", ($c.files | map("- `\(.)`") | join("\n")), "",
+                  "## Problem", "", $c.problem, "",
+                  "## Solution", "", $c.solution, "",
+                  "## Benefits", "", $c.benefits, "",
+                  (if $c.adr_conflict then "## ADR conflict\n\n\($c.adr_conflict)\n" else empty end),
+                  (if $c.nearest_existing
+                   then "## Not the same as #\($c.nearest_existing.number)\n\n\($c.nearest_existing.why_different)\n"
+                   else empty end),
+                  "---", "",
+                  (if $c.verdict == "ready"
+                   then "_The implementer builds this issue and opens a draft PR, which the reviewer reads before a human merges it. To stop it, close the PR, and close this issue with a comment saying why — the next run reads closed candidates and their comments and will not suggest it again._"
+                   else "_For the reviewer: close this issue if it is not worth doing, and say why in a comment — the next run reads closed candidates and their comments and will not suggest it again. Or label it `agent:implement` to hand it to the implementer._" end)
+                ]
+              | join("\n")
+            ' /tmp/selected.json > /tmp/body.md
+            title="$(jq -r --argjson i "$i" '.[$i].title' /tmp/selected.json)"
+            url="$(gh issue create --title "$title" --label arch-candidate --body-file /tmp/body.md)"
+            echo "$url"
+            if [ "$(jq -r --argjson i "$i" '.[$i].verdict' /tmp/selected.json)" = "ready" ]; then
+              echo "${url##*/}" >> /tmp/ready.txt
+            fi
+          done
+
+      - name: Hand the ready issues to the implementer
+        env:
+          # The one hop that needs FACTORY_PAT. agent-implement.yml triggers on
+          # `issues: [labeled]`, and a label applied with GITHUB_TOKEN starts no
+          # workflow: the label would land, this run would go green, and no
+          # implementer would wake. Overrides the job's GH_TOKEN for this step.
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          [ -s /tmp/ready.txt ] || { echo "No ready candidate. Nothing handed to the implementer."; exit 0; }
+
+          gh label create "agent:implement" --color 5319E7 \
+            --description "Hand this issue to the implementer agent" || true
+
+          # No `|| true` on the label itself: a hand-off that did not happen is
+          # a red run. The issue is open either way, and a human can add the
+          # label by hand.
+          failed=0
+          while read -r n; do
+            if gh issue edit "$n" --add-label "agent:implement"; then
+              echo "#$n handed to the implementer."
+            else
+              echo "::error::#$n was not labelled agent:implement. Add the label by hand to start the implementer."
+              failed=1
+            fi
+          done < /tmp/ready.txt
+          exit "$failed"
