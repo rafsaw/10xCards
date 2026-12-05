@@ -183,7 +183,7 @@ describe("POST /api/cards — lesson tag", () => {
     vi.mocked(createClient).mockReturnValue(fc.client);
     const res = await post("x");
     expect(res.status).toBe(500);
-    expect(await errorOf(res)).toBe("db_error");
+    expect(await res.json()).toEqual({ error: "db_error", message: "Could not save the card." });
     expect(fc.recorded.insertArg).toBeUndefined();
   });
 });

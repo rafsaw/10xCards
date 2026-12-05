@@ -14,9 +14,9 @@ export interface TagLimit {
 
 /**
  * Describe `value` against `MAX_TAG_LENGTH`, counted in UTF-16 units as the
- * input's `maxLength` counts them (see TagField). That is stricter than
- * `parseTag`, which counts code points after trimming: twenty emoji fill the
- * input although the API would take forty.
+ * input's `maxLength` counts them (see TagField). That is stricter than the
+ * API (`@/modules/card-write`), which counts code points after trimming:
+ * twenty emoji fill the input although the API would take forty.
  */
 export function describeTagLimit(value: string): TagLimit {
   const max = MAX_TAG_LENGTH;
@@ -26,34 +26,6 @@ export function describeTagLimit(value: string): TagLimit {
     counter: `${value.length.toString()} / ${max.toString()}`,
     message: atLimit ? `Tags can be at most ${max.toString()} characters; the box takes no more.` : null,
   };
-}
-
-export type TagParse = { ok: true; tag: string | null } | { ok: false };
-
-/**
- * Parse a raw `tag` value from a request body. Callers handle `undefined`
- * (absent) themselves before calling; here it is treated like "no tag".
- * Length is counted in code points to match Postgres `char_length`.
- */
-export function parseTag(raw: unknown): TagParse {
-  if (raw === undefined || raw === null) return { ok: true, tag: null };
-  if (typeof raw !== "string") return { ok: false };
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) return { ok: true, tag: null };
-  // eslint-disable-next-line @typescript-eslint/no-misused-spread -- code points match Postgres char_length
-  if ([...trimmed].length > MAX_TAG_LENGTH) return { ok: false };
-  return { ok: true, tag: trimmed };
-}
-
-/**
- * Return the existing spelling (earliest-used first) of `tag` among the
- * caller's tags, compared case-insensitively; otherwise `tag` as typed.
- * Throws when the `card_tags` RPC fails so callers fail closed.
- */
-export async function canonicalizeTag(supabase: SupabaseClient, tag: string): Promise<string> {
-  const existing = await listTags(supabase);
-  const wanted = tag.toLowerCase();
-  return existing.find((t) => t.toLowerCase() === wanted) ?? tag;
 }
 
 /** The caller's distinct tags, earliest-used first. Throws when the RPC fails. */
@@ -66,8 +38,9 @@ export async function listTags(supabase: SupabaseClient): Promise<string[]> {
 
 /**
  * Distinct tags of the caller's SAVED cards, earliest first. Unlike `listTags`
- * (which includes drafts for autocomplete/canonicalization), this feeds the
- * library filter so it never offers a tag that matches no visible card.
+ * (which includes drafts for autocomplete and for `@/modules/card-write`'s
+ * canonicalization), this feeds the library filter so it never offers a tag
+ * that matches no visible card.
  * RLS scopes the rows to the owner. Throws on query error.
  */
 export async function listSavedTags(supabase: SupabaseClient): Promise<string[]> {

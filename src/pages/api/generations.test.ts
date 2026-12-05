@@ -369,7 +369,7 @@ describe("POST /api/generations — lesson tag", () => {
 
     const res = await POST(ctx({ body: JSON.stringify({ source: VALID_SOURCE, tag: "x" }) }));
     expect(res.status).toBe(500);
-    expect((await readJson(res)).error).toBe("db_error");
+    expect(await readJson(res)).toEqual({ error: "db_error", message: "Could not save drafts." });
     expect(fc.recorded.insertArg).toBeUndefined();
   });
 });
