@@ -21,8 +21,8 @@ export type CardWriteRefusal =
   | { error: "db_error" };
 
 /**
- * A validated tag, not yet canonicalised. Opaque to callers: pass it to
- * `resolveTag` once a Supabase client exists.
+ * A validated tag, not yet canonicalised. Callers need not inspect it: pass it
+ * to `resolveTag` once a Supabase client exists.
  */
 export type TagRead =
   | { readonly kind: "absent" }

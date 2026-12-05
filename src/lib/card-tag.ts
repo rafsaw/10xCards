@@ -14,9 +14,9 @@ export interface TagLimit {
 
 /**
  * Describe `value` against `MAX_TAG_LENGTH`, counted in UTF-16 units as the
- * input's `maxLength` counts them (see TagField). That is stricter than
- * the API (`@/modules/card-write`), which counts code points after trimming: twenty emoji fill the
- * input although the API would take forty.
+ * input's `maxLength` counts them (see TagField). That is stricter than the
+ * API (`@/modules/card-write`), which counts code points after trimming:
+ * twenty emoji fill the input although the API would take forty.
  */
 export function describeTagLimit(value: string): TagLimit {
   const max = MAX_TAG_LENGTH;
@@ -39,8 +39,8 @@ export async function listTags(supabase: SupabaseClient): Promise<string[]> {
 /**
  * Distinct tags of the caller's SAVED cards, earliest first. Unlike `listTags`
  * (which includes drafts for autocomplete and for `@/modules/card-write`'s
- * canonicalization), this feeds the
- * library filter so it never offers a tag that matches no visible card.
+ * canonicalization), this feeds the library filter so it never offers a tag
+ * that matches no visible card.
  * RLS scopes the rows to the owner. Throws on query error.
  */
 export async function listSavedTags(supabase: SupabaseClient): Promise<string[]> {
