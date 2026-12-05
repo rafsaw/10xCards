@@ -1,0 +1,14 @@
+{
+  "rule": "scripts/check-file-tokens.mjs",
+  "maxFileTokens": 5000,
+  "maxOpenRatchetPrs": 5,
+  "schedule": {
+    "setIn": ".github/workflows/agent-ratchet.yml",
+    "field": "on.schedule.cron",
+    "note": "The cron line in that workflow IS the schedule setting; edit it there. GitHub Actions requires a literal cron expression and reads it from the workflow file before any step runs, so it cannot be read from here."
+  },
+  "notes": {
+    "maxFileTokens": "The threshold the rule enforces, in approximate tokens (bytes / 4). Read by scripts/check-file-tokens.mjs as its default; MAX_FILE_TOKENS in the environment still overrides it for a one-off run.",
+    "maxOpenRatchetPrs": "The ratchet run stops without doing work when MORE than this many open PRs carry the `ratchet` label. Human review is the scarce resource this protects."
+  }
+}

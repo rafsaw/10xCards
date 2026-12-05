@@ -12,6 +12,8 @@
     "lint": "eslint .",
     "typecheck": "astro sync && astro check",
     "lint:fix": "eslint . --fix",
+    "lint:all": "node scripts/check-file-tokens.mjs --all",
+    "lint:strict": "node scripts/check-file-tokens.mjs --all",
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
