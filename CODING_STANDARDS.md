@@ -35,7 +35,7 @@ if (!front) throw new Error("marker not set");
 await page.getByRole("textbox", { name: "Front" }).fill(front);
 ```
 
-Request bodies arrive as unknown and are narrowed by hand. The reference pattern is readCardFields in src/modules/card-write/index.ts, the module's entry point; the helpers under lib/ are private to the module.
+Request bodies arrive as `unknown` and are narrowed by hand. The reference pattern is `readCardFields` in `src/modules/card-write/index.ts`, the module's entry point; the helpers under `lib/` are private to the module.
 
 ## Say what is true, not what is reassuring
 
