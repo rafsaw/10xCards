@@ -44,12 +44,12 @@ jobs:
       # only check that sees a deep import at all.
       - run: npm run lint:boundaries
 
-      # `npm run lint:strict` — the file size gate over the whole repo — is
-      # deliberately NOT a step here yet. It would fail on files that were
-      # already too big when the gate arrived. The ratchet
-      # (.github/workflows/agent-ratchet.yml) is working that backlog down one
-      # PR at a time, and its last run is the one that adds this step. Don't
-      # add it by hand before then.
+      # The file size gate over the whole repo (ratchet.config.json holds the
+      # threshold). The pre-commit hook only ever sees one commit's files, so
+      # the rest of the repo can drift past the limit unseen. The ratchet has
+      # cleared the backlog that built up that way; this step is what keeps
+      # the repo green from here on.
+      - run: npm run lint:strict
 
       - run: npm run build
         env:
