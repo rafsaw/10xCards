@@ -1,0 +1,19 @@
+{
+  "activeVariant": "improve-codebase-architecture",
+  "maxOpenCandidates": 20,
+  "variants": {
+    "improve-codebase-architecture": {
+      "workflow": ".github/workflows/agent-architecture.yml",
+      "minStrength": "strong",
+      "maxNewIssuesPerRun": 3
+    }
+  },
+  "notes": {
+    "doc": "docs/agents/architecture-loop.md explains the loop, how to switch it on and off, how to start its clock, and how to add a variant.",
+    "activeVariant": "The one variant that is on. A variant's workflow does nothing, by hand or on a clock, unless its id is here. \"off\" turns every variant off. One string, so two variants can never both be on.",
+    "schedule": "Not set here. The schedule is the commented-out `cron:` line in each variant's workflow (`on.schedule`): Actions reads cron only from the workflow file, before any step runs. Uncomment it to start the clock; until then runs start only by hand.",
+    "maxOpenCandidates": "The run stops, green and having done nothing, when MORE than this many open issues carry `arch-candidate`. Human review is the scarce resource this protects.",
+    "variants.*.minStrength": "How strict the candidate selection is. The weakest strength that may become an issue: \"strong\", \"worth-exploring\" or \"speculative\" (the improve-codebase-architecture skill's three badges). Enforced by the workflow, not only asked of the agent: anything weaker is dropped before an issue is filed.",
+    "variants.*.maxNewIssuesPerRun": "At most this many issues per run, strongest first. The agent may return fewer, and none is a fine answer."
+  }
+}
