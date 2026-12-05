@@ -7,7 +7,8 @@ cannot come back — to promote the rule from a hook into a gate.
 
 Confirm that first. Run `npm run lint:all` yourself. If it reports any failure,
 commit nothing, write /tmp/ratchet-body.md saying the backlog is not empty, and
-stop.
+stop. No pull request is opened in that case, so that note is plain prose, not
+the `pr` skill's template.
 
 ## The change
 
@@ -47,6 +48,21 @@ it is the step you just added to CI, and it must exit 0.
 - Finish with at least one commit and a clean working tree. The workflow pushes
   and opens the pull request.
 
-Write /tmp/ratchet-body.md in the voice of the `pr` skill: that the backlog is
-empty, the number of files the gate now covers, what you added to CI, and the
-note about deleting the ratchet workflow.
+Write the pull request body to /tmp/ratchet-body.md with the `pr` skill,
+.agents/skills/pr/SKILL.md. Read that file first and follow its template: the
+body needs its `## Summary`, `## Evidence` and `## Merge Danger` headings, each
+one filled in. Writing in the skill's voice without its structure is not
+following it.
+
+What goes in each section, for this task:
+
+- **Summary** — that the backlog is empty, how many files the gate now covers,
+  and the step you added to CI. A diff of the `ci` job's steps is usually the
+  view that makes it clearest.
+- **Evidence** — `npm run lint:strict` exiting 0 over that many files. That is
+  the step you just added to CI, so its output is the evidence the step will
+  pass there.
+- **Merge Danger** — this is the pull request that can turn `main` red, so say
+  so plainly: from here on any oversized file fails CI, and the escape hatch is
+  a reviewed `SKIP_FILE_SIZE_CHECK=1` commit. Put the note from step 3, about
+  this workflow having no work left, in this section.
