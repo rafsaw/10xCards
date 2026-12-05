@@ -26,7 +26,7 @@ Include filenames, and lines of code. Remember that the agent that implements wi
 
 5. COMMENT. Write one Markdown `comment` per issue.
    - A duplicate's comment is ONE line: why it is the same issue. The workflow adds "Closed as duplicate of #N." under it.
-   - A survivor's comment is skimmable, about 20 lines. Use the style guide in the /pr skill.
+   - A survivor's comment is skimmable, about 20 lines, in the order below.
      - the tag, and one line on why;
      - whether the issue's claims hold up against the code, with evidence.
      - the blast radius, in prose: the 2–3 places that matter (modules under src/modules/, routes, tables). A schema change or a migration goes first, and loudly;
