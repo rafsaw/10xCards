@@ -81,8 +81,8 @@ export const POST = lockedDuringRetention(
       return json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503);
     }
 
-    const tag = await resolveTag(tagRead.value, supabase);
-    if (!tag.ok) {
+    const resolvedTag = await resolveTag(tagRead.value, supabase);
+    if (!resolvedTag.ok) {
       return json({ error: "db_error", message: "Could not save drafts." }, 500);
     }
 
@@ -91,7 +91,7 @@ export const POST = lockedDuringRetention(
       front: c.front,
       back: c.back,
       status: "draft",
-      ...(typeof tag.value === "string" && { tag: tag.value }),
+      ...(typeof resolvedTag.value === "string" && { tag: resolvedTag.value }),
     }));
 
     const { data, error } = await supabase.from("cards").insert(insertPayload).select("id, front, back, created_at");

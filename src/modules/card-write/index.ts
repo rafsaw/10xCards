@@ -13,10 +13,12 @@ import { asNonEmptyString, canonicalizeTag, field, parseTag } from "./lib/fields
 // The tag rule: absent = leave it out of the write, null or blank = clear it,
 // a string = set it, canonicalised to the spelling the user already has.
 
-/** Why a body was refused. 400s carry the message the endpoint returns. */
+/** A refusal the endpoint returns as a 400, message and all. */
+export type InvalidRefusal = { error: "invalid_card"; message: string } | { error: "invalid_tag"; message: string };
+
+/** Why a body was refused. */
 export type CardWriteRefusal =
-  | { error: "invalid_card"; message: string }
-  | { error: "invalid_tag"; message: string }
+  | InvalidRefusal
   /** The `card_tags` RPC failed; the endpoint answers 500 with its own message. */
   | { error: "db_error" };
 
@@ -32,7 +34,9 @@ export type TagRead =
 /** The tag to write: `undefined` leaves the column out, `null` clears it. */
 export type ResolvedTag = string | null | undefined;
 
-export type Result<T> = { ok: true; value: T } | { ok: false; refusal: CardWriteRefusal };
+export type Result<T, R extends CardWriteRefusal = CardWriteRefusal> =
+  | { ok: true; value: T }
+  | { ok: false; refusal: R };
 
 export interface CardFields {
   front: string;
@@ -40,8 +44,8 @@ export interface CardFields {
   tag: ResolvedTag;
 }
 
-const INVALID_CARD: CardWriteRefusal = { error: "invalid_card", message: "Both front and back are required." };
-const INVALID_TAG: CardWriteRefusal = {
+const INVALID_CARD: InvalidRefusal = { error: "invalid_card", message: "Both front and back are required." };
+const INVALID_TAG: InvalidRefusal = {
   error: "invalid_tag",
   message: `Tag must be at most ${MAX_TAG_LENGTH.toString()} characters.`,
 };
@@ -51,7 +55,7 @@ const INVALID_TAG: CardWriteRefusal = {
  * refuse a bad tag before doing anything expensive (the Draft path's OpenRouter
  * call).
  */
-export function readTag(body: unknown): Result<TagRead> {
+export function readTag(body: unknown): Result<TagRead, InvalidRefusal> {
   const raw = field(body, "tag");
   if (raw === undefined) return { ok: true, value: { kind: "absent" } };
   const parsed = parseTag(raw);
