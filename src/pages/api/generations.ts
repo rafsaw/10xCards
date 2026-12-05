@@ -1,7 +1,7 @@
 import { OPENROUTER_API_KEY, OPENROUTER_MODEL } from "astro:env/server";
 import { createClient } from "@/lib/supabase";
 import { json, lockedDuringRetention } from "@/lib/api-route";
-import { canonicalizeTag, parseTag } from "@/lib/card-tag";
+import { readTag, resolveTag } from "@/modules/card-write";
 import { generateCandidateCards, OpenRouterError } from "@/lib/openrouter";
 
 const MIN_SOURCE_LENGTH = 200;
@@ -45,10 +45,9 @@ export const POST = lockedDuringRetention(
     }
 
     // Validate the tag before the OpenRouter call so a bad tag never spends a generation.
-    const rawTag = typeof payload === "object" && payload !== null && "tag" in payload ? payload.tag : undefined;
-    const parsedTag = parseTag(rawTag);
-    if (!parsedTag.ok) {
-      return json({ error: "invalid_tag", message: "Tag must be at most 40 characters." }, 400);
+    const tagRead = readTag(payload);
+    if (!tagRead.ok) {
+      return json(tagRead.refusal, 400);
     }
 
     const controller = new AbortController();
@@ -82,13 +81,9 @@ export const POST = lockedDuringRetention(
       return json({ error: "supabase_unconfigured", message: "Database is not configured." }, 503);
     }
 
-    let tag: string | null = null;
-    if (parsedTag.tag !== null) {
-      try {
-        tag = await canonicalizeTag(supabase, parsedTag.tag);
-      } catch {
-        return json({ error: "db_error", message: "Could not save drafts." }, 500);
-      }
+    const resolvedTag = await resolveTag(tagRead.value, supabase);
+    if (!resolvedTag.ok) {
+      return json({ error: "db_error", message: "Could not save drafts." }, 500);
     }
 
     const insertPayload = cards.map((c) => ({
@@ -96,7 +91,7 @@ export const POST = lockedDuringRetention(
       front: c.front,
       back: c.back,
       status: "draft",
-      ...(tag !== null && { tag }),
+      ...(typeof resolvedTag.value === "string" && { tag: resolvedTag.value }),
     }));
 
     const { data, error } = await supabase.from("cards").insert(insertPayload).select("id, front, back, created_at");
