@@ -87,6 +87,22 @@ describe("PATCH /api/cards/[id] — lesson tag", () => {
     vi.mocked(createClient).mockReturnValue(fc.client);
     const res = await PATCH(ctx({ front: "Q", back: "A", tag: "x" }));
     expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "db_error", message: "Could not update the card." });
+    expect(fc.recorded.updateArg).toBeUndefined();
+  });
+});
+
+describe("PATCH /api/cards/[id] — front and back", () => {
+  // The rules themselves are pinned in src/modules/card-write/tests; this checks PATCH wires the refusal through.
+  it.each([
+    { front: "", back: "A" },
+    { front: "Q", back: "   " },
+  ])("rejects %j with 400 invalid_card and never updates", async (body) => {
+    const fc = fakeClient();
+    vi.mocked(createClient).mockReturnValue(fc.client);
+    const res = await PATCH(ctx(body));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_card", message: "Both front and back are required." });
     expect(fc.recorded.updateArg).toBeUndefined();
   });
 });

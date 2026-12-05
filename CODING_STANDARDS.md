@@ -35,7 +35,7 @@ if (!front) throw new Error("marker not set");
 await page.getByRole("textbox", { name: "Front" }).fill(front);
 ```
 
-Request bodies arrive as `unknown` and are narrowed by hand — `asNonEmptyString` in `src/pages/api/cards.ts` is the reference pattern.
+Request bodies arrive as `unknown` and are narrowed by hand — `asNonEmptyString` in `src/modules/card-write/lib/fields.ts` is the reference pattern.
 
 ## Say what is true, not what is reassuring
 
@@ -66,7 +66,7 @@ It is not fine for a claim about behaviour. A grep for `aria-live` proves the ch
 
 ## UI copy lives with the component
 
-A user-visible string belongs in the component that shows it. `src/lib/` is shared domain logic — parsing, validation, the Supabase queries a route needs — and a file there changes for API reasons. Push a counter's format or a limit's wording into it and it changes for wording reasons too, which is the Divergent Change smell with a long fuse: `card-tag.ts` owns `MAX_TAG_LENGTH` and `parseTag` because the API validates against them, and that is not a reason for it to own the sentence the input shows at the cap.
+A user-visible string belongs in the component that shows it. `src/lib/` is shared domain logic — parsing, validation, the Supabase queries a route needs — and a file there changes for API reasons. Push a counter's format or a limit's wording into it and it changes for wording reasons too, which is the Divergent Change smell with a long fuse: `card-tag.ts` owns `MAX_TAG_LENGTH` because the API validates against it, and that is not a reason for it to own the sentence the input shows at the cap.
 
 The constant and the sentence are different things, and the pull to co-locate them is the trap. Share the number, keep the words: the component imports `MAX_TAG_LENGTH` and writes its own copy. A string that genuinely has two component callers is a real question — answer it with a shared component, not a shared `lib` export.
 

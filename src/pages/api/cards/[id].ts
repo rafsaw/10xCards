@@ -1,16 +1,10 @@
 import { json, lockedDuringRetention } from "@/lib/api-route";
-import { canonicalizeTag, parseTag } from "@/lib/card-tag";
+import { readCardFields } from "@/modules/card-write";
 
 // No generated Supabase types in this codebase; narrow the .select() result
 // locally and apply via .overrideTypes (consistent with save.ts).
 interface CardId {
   id: string;
-}
-
-function asNonEmptyString(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
 }
 
 export const PATCH = lockedDuringRetention(async (_user, supabase, context) => {
@@ -26,28 +20,14 @@ export const PATCH = lockedDuringRetention(async (_user, supabase, context) => {
     return json({ error: "bad_request", message: "Request body must be JSON." }, 400);
   }
 
-  const rawFront = typeof payload === "object" && payload !== null && "front" in payload ? payload.front : undefined;
-  const rawBack = typeof payload === "object" && payload !== null && "back" in payload ? payload.back : undefined;
-  const front = asNonEmptyString(rawFront);
-  const back = asNonEmptyString(rawBack);
-  if (front === null || back === null) {
-    return json({ error: "invalid_card", message: "Both front and back are required." }, 400);
-  }
-
-  // `tag`: absent = unchanged, null/"" = clear, string = set (canonicalized).
-  const rawTag = typeof payload === "object" && payload !== null && "tag" in payload ? payload.tag : undefined;
-  const parsedTag = parseTag(rawTag);
-  if (!parsedTag.ok) {
-    return json({ error: "invalid_tag", message: "Tag must be at most 40 characters." }, 400);
-  }
-  let tag: string | null | undefined;
-  if (rawTag !== undefined) {
-    try {
-      tag = parsedTag.tag === null ? null : await canonicalizeTag(supabase, parsedTag.tag);
-    } catch {
+  const read = await readCardFields(payload, supabase);
+  if (!read.ok) {
+    if (read.refusal.error === "db_error") {
       return json({ error: "db_error", message: "Could not update the card." }, 500);
     }
+    return json(read.refusal, 400);
   }
+  const { front, back, tag } = read.value;
 
   // Update only front/back (and tag when supplied). The cards_set_updated_at trigger bumps updated_at;
   // schedule fields (next_due_at, repetition, efactor, interval_days) are left

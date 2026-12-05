@@ -1,5 +1,5 @@
 import { json, lockedDuringRetention } from "@/lib/api-route";
-import { canonicalizeTag, parseTag } from "@/lib/card-tag";
+import { readCardFields } from "@/modules/card-write";
 
 // Shape returned by the insert .select(). No generated Supabase types in this
 // codebase, so the loosely-typed result is narrowed here and applied via
@@ -11,12 +11,6 @@ interface SavedCard {
   tag: string | null;
 }
 
-function asNonEmptyString(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
 export const POST = lockedDuringRetention(async (user, supabase, context) => {
   let payload: unknown;
   try {
@@ -25,28 +19,15 @@ export const POST = lockedDuringRetention(async (user, supabase, context) => {
     return json({ error: "bad_request", message: "Request body must be JSON." }, 400);
   }
 
-  const rawFront = typeof payload === "object" && payload !== null && "front" in payload ? payload.front : undefined;
-  const rawBack = typeof payload === "object" && payload !== null && "back" in payload ? payload.back : undefined;
-  const front = asNonEmptyString(rawFront);
-  const back = asNonEmptyString(rawBack);
-  if (front === null || back === null) {
-    return json({ error: "invalid_card", message: "Both front and back are required." }, 400);
-  }
-
-  // `tag` is optional: omitted from the insert entirely when the body has none.
-  const rawTag = typeof payload === "object" && payload !== null && "tag" in payload ? payload.tag : undefined;
-  const parsedTag = parseTag(rawTag);
-  if (!parsedTag.ok) {
-    return json({ error: "invalid_tag", message: "Tag must be at most 40 characters." }, 400);
-  }
-  let tag: string | null | undefined;
-  if (rawTag !== undefined) {
-    try {
-      tag = parsedTag.tag === null ? null : await canonicalizeTag(supabase, parsedTag.tag);
-    } catch {
+  const read = await readCardFields(payload, supabase);
+  if (!read.ok) {
+    if (read.refusal.error === "db_error") {
       return json({ error: "db_error", message: "Could not save the card." }, 500);
     }
+    return json(read.refusal, 400);
   }
+  // `tag` is left out of the insert entirely when the body has none.
+  const { front, back, tag } = read.value;
 
   // A manually-created card enters the SR lifecycle immediately: status='saved'
   // AND next_due_at=now() so the review query surfaces it. interval_days,
