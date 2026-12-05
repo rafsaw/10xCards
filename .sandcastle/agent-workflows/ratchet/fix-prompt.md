@@ -33,7 +33,9 @@ features, change no behaviour, and do not "improve" the code you are moving —
 a ratchet pull request a human can read in one pass is the whole point. If the
 file is genuinely irreducible (generated, a data table, a long snapshot), do not
 force a split: commit nothing, write /tmp/ratchet-body.md explaining why and what
-the repo should do instead, and stop. The workflow will report that.
+the repo should do instead, and stop. The workflow reports that in its run
+summary. No pull request is opened, so that note is not a pull request body:
+plain prose, not the `pr` skill's template.
 
 ## Verification
 
@@ -63,7 +65,23 @@ tests only where splitting revealed something genuinely untested.
 - Leave `.github/`, `ratchet.config.json` and `scripts/check-file-tokens.mjs`
   untouched. Lowering the threshold is not a fix.
 
-Write /tmp/ratchet-body.md in the voice of the `pr` skill: which file, how far
-over it was, the seam you cut and why that seam, what moved where, what you
-deliberately left alone, and the verification you ran. A reviewer should be able
-to confirm it is behaviour-preserving without opening every moved line.
+Write the pull request body to /tmp/ratchet-body.md with the `pr` skill,
+.agents/skills/pr/SKILL.md. Read that file first and follow its template: the
+body needs its `## Summary`, `## Evidence` and `## Merge Danger` headings, each
+one filled in. Writing in the skill's voice without its structure is not
+following it.
+
+What goes in each section, for this task:
+
+- **Summary** — which file, how far over the threshold it was, the seam you cut
+  and why that seam, and what moved where. For a split, the skill's file-tree
+  diff is usually the view that makes it clearest.
+- **Evidence** — the rule's own before and after: the file's token count over
+  the threshold, then `npm run lint:all` no longer listing it. Then the test run
+  that shows the split preserved behaviour.
+- **Merge Danger** — a behaviour-preserving refactor is a two-way door, but say
+  what the blast radius is anyway: who imports the code you moved, and what the
+  original path still re-exports.
+
+Name anything you deliberately left alone. A reviewer should be able to confirm
+the split is behaviour-preserving without opening every moved line.
