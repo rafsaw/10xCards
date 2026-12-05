@@ -1,8 +1,13 @@
 name: Agent — Ratchet The File Size Gate
 
-# The fourth workflow in the software factory, and the only one no human
-# starts. The others turn a ticket or a pull request into code. This one turns
-# a clock into code.
+# The fourth workflow in the software factory. The others turn a ticket or a
+# pull request into code. This one turns a stricter check into code: it is how
+# a rule that only the pre-commit hook enforced became a rule CI enforces.
+#
+# ITS MIGRATION IS OVER. The backlog is empty and ci.yml gates the whole repo
+# (#149), so the daily clock is off and only `workflow_dispatch` is left. Read
+# WHAT TRIGGERS IT for why it is still here, and the `on:` block for how to
+# start the clock again.
 #
 # THE PROBLEM IT EXISTS FOR
 #   `scripts/check-file-tokens.mjs` is a real rule — no source file over the
@@ -11,17 +16,24 @@ name: Agent — Ratchet The File Size Gate
 #   too big when the rule arrived is invisible to it, and stays too big
 #   forever. A rule that cannot see the repo is not a rule yet.
 #
-#   The honest fix is to run it over everything and make CI fail. Do that today
-#   and `main` goes red with a backlog nobody asked for. So instead: a ratchet.
-#   One file per day, one small pull request per file, until the backlog is
-#   empty — and then one last pull request that makes the rule a CI gate for the
-#   whole repo. The check only ever gets stricter, and human review stays cheap
-#   because it is never more than one refactor at a time.
+#   The honest fix is to run it over everything and make CI fail. Do that on
+#   day one and `main` goes red with a backlog nobody asked for. So instead: a
+#   ratchet. One file per run, one small pull request per file, until the
+#   backlog is empty — and then one last pull request that makes the rule a CI
+#   gate for the whole repo. The check only ever gets stricter, and human review
+#   stays cheap because it is never more than one refactor at a time.
+#
+#   That is what happened, in #146 through #149.
 #
 # WHAT TRIGGERS IT
-#   A clock, daily. And `workflow_dispatch`, for a human who wants one now.
-#   There is no label and no ticket: the backlog is not in the ticket tracker,
-#   it is in the files.
+#   `workflow_dispatch` only: a human asking for a run. There is no label and
+#   no ticket, because the backlog was never in the ticket tracker — it is in
+#   the files.
+#
+#   It is kept dispatchable rather than deleted because the gate can be made
+#   stricter again. Lower `maxFileTokens`, or add an extension to the rule's
+#   list, and there is a backlog once more — one this workflow already knows
+#   how to drain. Doing that by hand is the same work without the brakes.
 #
 # WHAT IT DOES
 #   1. Counts open pull requests labelled `ratchet`. More than
@@ -55,8 +67,9 @@ name: Agent — Ratchet The File Size Gate
 #   the threshold itself, so the hook, `lint:all` and CI cannot disagree.
 #
 #   The schedule is the one setting that cannot live there: Actions reads
-#   `on.schedule.cron` from this file before any step runs. So the cron line
-#   below IS the schedule setting, and ratchet.config.json points at it.
+#   `on.schedule.cron` from this file before any step runs. So the cron line in
+#   the `on:` block IS the schedule setting — commented out now that the
+#   migration is over — and ratchet.config.json points at it.
 #
 # WHY THIS PULL REQUEST IS NOT A DRAFT
 #   The implementer opens drafts and hands them to agent-review.yml. This one
@@ -86,27 +99,34 @@ name: Agent — Ratchet The File Size Gate
 #   The pull request bodies this run reads are text other people wrote, so they
 #   reach the shell through files and `jq`, never through `run:` interpolation.
 #
-# WHEN IT IS DONE
-#   Once the promotion pull request merges, this workflow has no work left: the
-#   backlog is empty and CI keeps it that way. Delete it and
-#   .sandcastle/agent-workflows/ratchet/ then. The promotion pull request says
-#   so in its body, and leaves the decision to the reviewer.
+# IT IS DONE
+#   The promotion pull request merged (#149): the backlog is empty and CI keeps
+#   it that way. So the clock is off, and what is left is a tool rather than a
+#   loop. Delete this file and .sandcastle/agent-workflows/ratchet/ if you are
+#   sure the threshold will never move; until then, a dispatchable ratchet costs
+#   nothing to keep.
 
 on:
-  schedule:
-    # THE SCHEDULE SETTING. This line is it. Daily, 03:17 UTC, seven days a
-    # week; the odd minute keeps it off the top-of-hour queue where scheduled
-    # runs pile up and get delayed. ratchet.config.json documents that this is
-    # where the schedule lives, because Actions cannot read a cron from there.
-    - cron: "17 3 * * *"
+  # NO CLOCK, as of the promotion (#149). The backlog is empty and ci.yml runs
+  # `npm run lint:strict` on every push and pull request, so a daily run would
+  # find nothing and stop, every day, forever.
+  #
+  # TO PUT THE CLOCK BACK: uncomment the two lines below. That cron line IS the
+  # schedule setting — Actions reads it from this file before any step runs, so
+  # it cannot come from ratchet.config.json. 03:17 UTC daily; the odd minute
+  # keeps it off the top-of-hour queue where scheduled runs pile up and get
+  # delayed.
+  #
+  # schedule:
+  #   - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read # the checkout
 
 # One ratchet run at a time, never cancelled: a cancelled run would lose the
-# work the agent committed but had not pushed. A manual dispatch during the
-# daily run waits for it rather than racing it onto a second pull request.
+# work the agent committed but had not pushed. A second dispatch waits for the
+# run in flight rather than racing it onto a second pull request.
 concurrency:
   group: agent-ratchet
   cancel-in-progress: false

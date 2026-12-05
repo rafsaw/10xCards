@@ -5,10 +5,10 @@
   "schedule": {
     "setIn": ".github/workflows/agent-ratchet.yml",
     "field": "on.schedule.cron",
-    "note": "The cron line in that workflow IS the schedule setting; edit it there. GitHub Actions requires a literal cron expression and reads it from the workflow file before any step runs, so it cannot be read from here."
+    "note": "No clock: the daily cron is commented out in that workflow, which now runs on workflow_dispatch only. The ratchet finished its migration in #149 and ci.yml enforces the rule on every push and pull request, so a scheduled run would find nothing. To start it again, uncomment the `schedule:` and `cron:` lines in that workflow's `on:` block — that cron line IS the schedule setting. No field here can replace it: GitHub Actions requires a literal cron expression and reads it from the workflow file before any step runs, which is why this key holds a pointer and not a value."
   },
   "notes": {
     "maxFileTokens": "The threshold the rule enforces, in approximate tokens (bytes / 4). Read by scripts/check-file-tokens.mjs as its default; MAX_FILE_TOKENS in the environment still overrides it for a one-off run.",
-    "maxOpenRatchetPrs": "The ratchet run stops without doing work when MORE than this many open PRs carry the `ratchet` label. Human review is the scarce resource this protects."
+    "maxOpenRatchetPrs": "The dispatched ratchet run stops without doing work when MORE than this many open PRs carry the `ratchet` label. Human review is the scarce resource this protects."
   }
 }
