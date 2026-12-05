@@ -1,0 +1,494 @@
+name: Agent — Ratchet The File Size Gate
+
+# The fourth workflow in the software factory, and the only one no human
+# starts. The others turn a ticket or a pull request into code. This one turns
+# a clock into code.
+#
+# THE PROBLEM IT EXISTS FOR
+#   `scripts/check-file-tokens.mjs` is a real rule — no source file over the
+#   threshold in ratchet.config.json — but it runs from lint-staged, so it only
+#   ever sees the files in the commit being made. Every file that was already
+#   too big when the rule arrived is invisible to it, and stays too big
+#   forever. A rule that cannot see the repo is not a rule yet.
+#
+#   The honest fix is to run it over everything and make CI fail. Do that today
+#   and `main` goes red with a backlog nobody asked for. So instead: a ratchet.
+#   One file per day, one small pull request per file, until the backlog is
+#   empty — and then one last pull request that makes the rule a CI gate for the
+#   whole repo. The check only ever gets stricter, and human review stays cheap
+#   because it is never more than one refactor at a time.
+#
+# WHAT TRIGGERS IT
+#   A clock, daily. And `workflow_dispatch`, for a human who wants one now.
+#   There is no label and no ticket: the backlog is not in the ticket tracker,
+#   it is in the files.
+#
+# WHAT IT DOES
+#   1. Counts open pull requests labelled `ratchet`. More than
+#      `maxOpenRatchetPrs` means the queue is longer than human review can
+#      take, so the run stops — green, having done nothing. That is the brake.
+#   2. Runs the rule over every tracked source file (`npm run lint:all`).
+#   3. Picks the largest failure that no open `ratchet` pull request already
+#      covers, hands exactly that file to an agent, and opens a pull request
+#      labelled `ratchet` with whatever the agent committed.
+#   4. When there are no failures left, it opens the promotion pull request
+#      instead: `npm run lint:strict` wired into ci.yml. That one ends the
+#      migration.
+#   5. A human reviews and merges. Nothing else does.
+#
+#   Two runs can never work the same file: every pull request this workflow
+#   opens carries a machine-readable `<!-- ratchet:file=<path> -->` marker, and
+#   step 3 excludes every marked path. The promotion pull request carries
+#   `<!-- ratchet:promote -->` for the same reason.
+#
+#   Every run pushes to a branch of its own, `ratchet/<slug>-<run id>`, so a
+#   retry never pushes onto a branch an earlier run left behind.
+#
+#   The agents are Sandcastle scripts:
+#   .sandcastle/agent-workflows/ratchet/fix.ts and promote.ts, with their
+#   prompts next to them.
+#
+# WHAT IS CONFIGURABLE, AND WHERE
+#   ratchet.config.json, at the repo root. `maxFileTokens` is the threshold the
+#   rule enforces; `maxOpenRatchetPrs` is the stop threshold above. Neither
+#   number appears in this file — it reads them with `jq`, and the rule reads
+#   the threshold itself, so the hook, `lint:all` and CI cannot disagree.
+#
+#   The schedule is the one setting that cannot live there: Actions reads
+#   `on.schedule.cron` from this file before any step runs. So the cron line
+#   below IS the schedule setting, and ratchet.config.json points at it.
+#
+# WHY THIS PULL REQUEST IS NOT A DRAFT
+#   The implementer opens drafts and hands them to agent-review.yml. This one
+#   does not. A ratchet pull request is a behaviour-preserving refactor of one
+#   file, fully covered by the repo's own checks, and the human is the only
+#   reviewer. An automated review run here would spend a second agent run
+#   restating what `npm test` already proved.
+#
+# WHAT IT NEEDS
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN — the agent's auth token. To change the
+#     agent or how it is billed, see
+#     .sandcastle/agent-workflows/shared/common.ts.
+#   secrets.FACTORY_PAT — the factory's one token. Only the steps that call
+#     GitHub get it: listing the pull requests, pushing, opening the pull
+#     request. The built-in GITHUB_TOKEN cannot open a pull request at all.
+#   secrets.GITHUB_TOKEN — supplied by Actions, used only for the checkout.
+#   No label to create by hand: there is no label trigger here, so this
+#     workflow creates `ratchet` itself on first use.
+#
+# WHERE THE TOKENS GO
+#   GH_TOKEN is set on the steps that call GitHub, never on the job. The
+#   agent's step, and every step that runs code the agent wrote, has no GitHub
+#   token in its environment. The checkout keeps none either
+#   (`persist-credentials: false`), so the only step that can push is the one
+#   that hands git the token for that one command.
+#
+#   The pull request bodies this run reads are text other people wrote, so they
+#   reach the shell through files and `jq`, never through `run:` interpolation.
+#
+# WHEN IT IS DONE
+#   Once the promotion pull request merges, this workflow has no work left: the
+#   backlog is empty and CI keeps it that way. Delete it and
+#   .sandcastle/agent-workflows/ratchet/ then. The promotion pull request says
+#   so in its body, and leaves the decision to the reviewer.
+
+on:
+  schedule:
+    # THE SCHEDULE SETTING. This line is it. Daily, 03:17 UTC, seven days a
+    # week; the odd minute keeps it off the top-of-hour queue where scheduled
+    # runs pile up and get delayed. ratchet.config.json documents that this is
+    # where the schedule lives, because Actions cannot read a cron from there.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read # the checkout
+
+# One ratchet run at a time, never cancelled: a cancelled run would lose the
+# work the agent committed but had not pushed. A manual dispatch during the
+# daily run waits for it rather than racing it onto a second pull request.
+concurrency:
+  group: agent-ratchet
+  cancel-in-progress: false
+
+jobs:
+  ratchet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      RATCHET_LABEL: ratchet
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        # Before the expensive setup, because the next three steps decide
+        # whether this run does any work at all. The rule is dependency-free
+        # Node, so it runs here without `npm ci`.
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Read the configuration
+        id: config
+        run: |
+          set -euo pipefail
+          config=ratchet.config.json
+          max_open="$(jq -er '.maxOpenRatchetPrs' "$config")"
+          max_tokens="$(jq -er '.maxFileTokens' "$config")"
+          echo "max_open=$max_open" >> "$GITHUB_OUTPUT"
+          echo "max_tokens=$max_tokens" >> "$GITHUB_OUTPUT"
+          echo "Threshold ~${max_tokens} tokens; stop above ${max_open} open ratchet PRs."
+
+      - name: Count the open ratchet pull requests
+        id: census
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          MAX_OPEN: ${{ steps.config.outputs.max_open }}
+        run: |
+          set -euo pipefail
+          # A fresh clone of this repository does not have this label yet. No
+          # workflow triggers on it, so creating it here is safe.
+          gh label create "$RATCHET_LABEL" --color 0E8A16 \
+            --description "A ratchet pull request: one file brought under the file size gate" || true
+
+          # Bodies are other people's text. They go to a file, and only jq
+          # reads them.
+          gh pr list --state open --label "$RATCHET_LABEL" \
+            --limit 100 --json number,title,body,url > /tmp/ratchet-prs.json
+          open="$(jq 'length' /tmp/ratchet-prs.json)"
+          echo "open=$open" >> "$GITHUB_OUTPUT"
+
+          # "More than" the threshold, not "at least": maxOpenRatchetPrs open
+          # pull requests is the allowed queue, and the next one is the
+          # overflow.
+          if [ "$open" -gt "$MAX_OPEN" ]; then
+            echo "stop=queue" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Ratchet stopped: the queue is full"
+              echo ""
+              echo "${open} open pull request(s) labelled \`${RATCHET_LABEL}\`, and \`maxOpenRatchetPrs\` is ${MAX_OPEN}."
+              echo "Review and merge some of them, or raise the threshold in \`ratchet.config.json\`."
+              jq -r '.[] | "- [#" + (.number|tostring) + "](" + .url + ") " + .title' /tmp/ratchet-prs.json
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::${open} open ratchet PRs exceeds the stop threshold of ${MAX_OPEN}. Doing nothing."
+          fi
+
+      - name: Run the rule over every file
+        id: backlog
+        if: steps.census.outputs.stop == ''
+        run: |
+          set -euo pipefail
+          # `lint:all` exits non-zero while the backlog is non-empty. That is
+          # its normal state during the migration, so it must not fail the run.
+          npm run --silent lint:all -- --json > /tmp/ratchet-backlog.json || true
+          # A missing or unparseable report, though, is this run broken.
+          jq -e '.failures | type == "array"' /tmp/ratchet-backlog.json > /dev/null
+          cat /tmp/ratchet-backlog.json
+          echo "failures=$(jq '.failures | length' /tmp/ratchet-backlog.json)" >> "$GITHUB_OUTPUT"
+          echo "scanned=$(jq '.scanned' /tmp/ratchet-backlog.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Pick the one file to fix
+        id: pick
+        if: steps.census.outputs.stop == ''
+        run: |
+          set -euo pipefail
+
+          # Which files the open pull requests already cover. Each pull request
+          # this workflow opens carries a `<!-- ratchet:file=<path> -->` marker
+          # in its body, appended by the workflow, never written by the agent.
+          jq -r '.[].body | capture("<!-- ratchet:file=(?<f>[^ >]+) -->"; "g").f' \
+            /tmp/ratchet-prs.json | sort -u > /tmp/ratchet-covered.txt
+          echo "Covered by an open PR:"; cat /tmp/ratchet-covered.txt
+
+          # The backlog, largest first (the rule sorts it), minus the covered.
+          jq -r '.failures[].file' /tmp/ratchet-backlog.json > /tmp/ratchet-failures.txt
+          target="$(grep -vxF -f /tmp/ratchet-covered.txt /tmp/ratchet-failures.txt | head -n1 || true)"
+
+          if [ -n "$target" ]; then
+            echo "mode=fix" >> "$GITHUB_OUTPUT"
+            echo "target=$target" >> "$GITHUB_OUTPUT"
+            slug="$(printf '%s' "$target" | tr -c 'a-zA-Z0-9' '-' | tr -s '-' | sed 's/^-//;s/-$//')"
+            echo "branch=ratchet/${slug}-${{ github.run_id }}" >> "$GITHUB_OUTPUT"
+            echo "::notice::Fixing ${target}."
+            exit 0
+          fi
+
+          if [ -s /tmp/ratchet-failures.txt ]; then
+            # Failures remain, but every one of them is already in review. The
+            # brake worked; there is nothing new to do.
+            echo "mode=stop" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Ratchet stopped: every remaining failure is already covered"
+              echo ""
+              echo "$(wc -l < /tmp/ratchet-failures.txt) file(s) still over the threshold, each one in an open \`${RATCHET_LABEL}\` pull request."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Every remaining failure is covered by an open ratchet PR. Doing nothing."
+            exit 0
+          fi
+
+          # The backlog is empty. Promote the rule — unless that pull request
+          # is already open.
+          if jq -e 'any(.[]; .body | contains("<!-- ratchet:promote -->"))' /tmp/ratchet-prs.json > /dev/null; then
+            echo "mode=stop" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Ratchet stopped: the promotion pull request is already open"
+              echo ""
+              jq -r '.[] | select(.body | contains("<!-- ratchet:promote -->")) | "- [#" + (.number|tostring) + "](" + .url + ") " + .title' /tmp/ratchet-prs.json
+              echo ""
+              echo "Merge it and the migration is done; this workflow then has no work left."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::The promotion PR is already open. Doing nothing."
+            exit 0
+          fi
+
+          echo "mode=promote" >> "$GITHUB_OUTPUT"
+          echo "branch=ratchet/promote-to-ci-${{ github.run_id }}" >> "$GITHUB_OUTPUT"
+          echo "::notice::The backlog is empty. Opening the promotion PR."
+
+      - name: Write the agent's brief
+        if: steps.pick.outputs.mode == 'fix'
+        env:
+          TARGET: ${{ steps.pick.outputs.target }}
+          MAX_TOKENS: ${{ steps.config.outputs.max_tokens }}
+        run: |
+          set -euo pipefail
+          # The agent's only input. The file was chosen above, not here and not
+          # by the agent: the exclusion of covered files is the whole reason two
+          # runs cannot collide.
+          {
+            echo "# Your target"
+            echo ""
+            echo "Fix this one file, and no other:"
+            echo ""
+            jq -r --arg t "$TARGET" '.failures[] | select(.file == $t)
+              | "- `" + .file + "` — ~" + (.tokens|tostring) + " tokens"' /tmp/ratchet-backlog.json
+            echo ""
+            echo "The threshold is ~${MAX_TOKENS} tokens (bytes / 4), from \`ratchet.config.json\`."
+            echo ""
+            echo "## The rest of the backlog, for context only"
+            echo ""
+            echo "Do not touch these. Later runs will."
+            echo ""
+            jq -r --arg t "$TARGET" '.failures[] | select(.file != $t)
+              | "- `" + .file + "` — ~" + (.tokens|tostring) + " tokens"' /tmp/ratchet-backlog.json
+            echo ""
+            echo "(\`.scanned\` was $(jq -r '.scanned' /tmp/ratchet-backlog.json) tracked source files.)"
+          } > /tmp/ratchet-target.md
+          cat /tmp/ratchet-target.md
+
+      - name: Set the run up
+        if: steps.pick.outputs.mode == 'fix' || steps.pick.outputs.mode == 'promote'
+        # .github/actions/agent-setup: Node, deps, Astro types, Claude Code, a
+        # browser and a disposable database. Shared with the other agent
+        # workflows, so none of them drifts from the others again.
+        #
+        # No browser: a ratchet change is a behaviour-preserving refactor with
+        # nothing new to look at. The database stays, because a split can land
+        # in a file whose coverage is the Vitest integration suite, and a run
+        # that cannot run those tests cannot prove it preserved behaviour.
+        uses: ./.github/actions/agent-setup
+        with:
+          browser: "false"
+          database: ${{ steps.pick.outputs.mode == 'fix' && 'true' || 'false' }}
+
+      - name: Open the branch
+        id: branch
+        if: steps.pick.outputs.mode == 'fix' || steps.pick.outputs.mode == 'promote'
+        env:
+          BRANCH: ${{ steps.pick.outputs.branch }}
+        run: |
+          set -euo pipefail
+          git config user.name "agent-factory[bot]"
+          git config user.email "agent-factory[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          # Where the agent starts. Anything after this is a commit it made.
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # `npm ci` ran husky, which points git at .husky/_. If it did not,
+          # the agent's commits would skip the hook without anyone noticing —
+          # and this workflow's whole subject is that hook.
+          if [ "$(git config core.hooksPath)" != ".husky/_" ]; then
+            echo "::error::The pre-commit hook is not installed (core.hooksPath is '$(git config core.hooksPath)')."
+            exit 1
+          fi
+
+      - name: Fix the file
+        if: steps.pick.outputs.mode == 'fix'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: npx tsx .sandcastle/agent-workflows/ratchet/fix.ts
+
+      - name: Promote the rule into CI
+        if: steps.pick.outputs.mode == 'promote'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: npx tsx .sandcastle/agent-workflows/ratchet/promote.ts
+
+      - name: Check the agent committed
+        id: committed
+        if: steps.pick.outputs.mode == 'fix' || steps.pick.outputs.mode == 'promote'
+        env:
+          BASE: ${{ steps.branch.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-list --count "$BASE..HEAD")" -eq 0 ]; then
+            # Both prompts have a legitimate reason to commit nothing: an
+            # irreducible file, or a backlog that is not actually empty. Both
+            # are asked to explain themselves in /tmp/ratchet-body.md. That is
+            # a finding to surface, not a failure to go red on.
+            echo "nothing=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Ratchet committed nothing"
+              echo ""
+              echo "The agent declined to change anything. Its reason:"
+              echo ""
+              if [ -s /tmp/ratchet-body.md ]; then cat /tmp/ratchet-body.md; else echo "_It gave none. See the logs._"; fi
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::The agent committed nothing. See the run summary."
+            exit 0
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::The agent left uncommitted changes. The PR would not contain them."
+            git status --short
+            exit 1
+          fi
+          git log --oneline "$BASE..HEAD"
+
+      - name: Verify the ratchet actually turned
+        if: steps.committed.outputs.nothing != 'true' && (steps.pick.outputs.mode == 'fix' || steps.pick.outputs.mode == 'promote')
+        env:
+          MODE: ${{ steps.pick.outputs.mode }}
+          TARGET: ${{ steps.pick.outputs.target }}
+          BEFORE: ${{ steps.backlog.outputs.failures }}
+          BASE: ${{ steps.branch.outputs.base }}
+        run: |
+          set -euo pipefail
+          # The deterministic brake. An agent that says it split a file but left
+          # it over the threshold, or that cleared its target by pushing bytes
+          # into a new oversized file, must not reach a pull request. This step
+          # runs the rule itself and does not take the agent's word for it.
+          npm run --silent lint:all -- --json > /tmp/ratchet-after.json || true
+          jq -e '.failures | type == "array"' /tmp/ratchet-after.json > /dev/null
+          after="$(jq '.failures | length' /tmp/ratchet-after.json)"
+          echo "Failures before: ${BEFORE}. After: ${after}."
+          jq -r '.failures[] | "  " + .file + " — ~" + (.tokens|tostring) + " tokens"' /tmp/ratchet-after.json
+
+          if [ "$MODE" = "promote" ]; then
+            # The gate it just wired into CI has to pass, or the pull request
+            # turns `main` red on merge.
+            npm run --silent lint:strict
+            # `git diff --quiet` exits 1 when the file DID change, which is the
+            # case we want, so it cannot be the left side of an `&&` under
+            # `set -e`.
+            if git diff --quiet "$BASE" -- .github/workflows/ci.yml; then
+              echo "::error::The promotion run did not change .github/workflows/ci.yml, so it promoted nothing."
+              exit 1
+            fi
+            exit 0
+          fi
+
+          if jq -e --arg t "$TARGET" 'any(.failures[]; .file == $t)' /tmp/ratchet-after.json > /dev/null; then
+            echo "::error::${TARGET} is still over the threshold. The ratchet did not turn."
+            exit 1
+          fi
+          if [ "$after" -ge "$BEFORE" ]; then
+            echo "::error::The backlog did not shrink (${BEFORE} -> ${after}). The fix moved the problem instead of solving it."
+            exit 1
+          fi
+
+      - name: Push
+        id: push
+        if: steps.committed.outputs.nothing != 'true' && (steps.pick.outputs.mode == 'fix' || steps.pick.outputs.mode == 'promote')
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          BRANCH: ${{ steps.pick.outputs.branch }}
+        run: |
+          set -euo pipefail
+          # The token exists for this one command. Hooks are off, so nothing
+          # the agent wrote runs while it does.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c core.hooksPath=/dev/null \
+            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/${BRANCH}"
+
+      - name: Open the pull request
+        id: pr
+        if: steps.push.outcome == 'success'
+        env:
+          # Not a draft, and no hand-off to agent-review.yml: see WHY THIS PULL
+          # REQUEST IS NOT A DRAFT above. The built-in GITHUB_TOKEN cannot open
+          # a pull request, so this needs the PAT regardless. This step runs
+          # nothing the agent wrote: it reads the agent's summary as text and
+          # hands it to `gh`.
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          MODE: ${{ steps.pick.outputs.mode }}
+          TARGET: ${{ steps.pick.outputs.target }}
+          BRANCH: ${{ steps.pick.outputs.branch }}
+          MAX_TOKENS: ${{ steps.config.outputs.max_tokens }}
+        run: |
+          set -euo pipefail
+          body=/tmp/ratchet-body.md
+          [ -s "$body" ] || echo "Opened by the ratchet workflow." > "$body"
+
+          if [ "$MODE" = "promote" ]; then
+            title="ratchet: make the file size gate a CI check for the whole repo"
+            # The marker that stops a later run opening a second promotion PR.
+            marker="<!-- ratchet:promote -->"
+            closing="The file size backlog is empty, so \`npm run lint:strict\` can gate \`main\`."
+          else
+            title="ratchet: bring $(basename "$TARGET") under the file size gate"
+            # The marker that stops a later run picking this file again. The
+            # workflow writes it, not the agent: the exclusion is only as
+            # reliable as the marker.
+            marker="<!-- ratchet:file=${TARGET} -->"
+            closing="One file off the \`scripts/check-file-tokens.mjs\` backlog: \`${TARGET}\`, over the ~${MAX_TOKENS} token threshold."
+          fi
+
+          {
+            echo ""
+            echo "---"
+            echo ""
+            echo "${closing}"
+            echo "Opened unattended by [this run](${RUN_URL}), from \`${BRANCH}\`."
+            echo "Behaviour-preserving by intent: the repo's own checks are the proof, and the merge is yours."
+            echo ""
+            echo "${marker}"
+          } >> "$body"
+
+          url="$(gh pr create \
+            --base "${{ github.event.repository.default_branch }}" \
+            --head "$BRANCH" \
+            --title "$title" \
+            --label "$RATCHET_LABEL" \
+            --body-file "$body")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Ratchet opened a pull request"
+            echo ""
+            echo "- ${url}"
+            echo "- Mode: \`${MODE}\`"
+            # An `if`, not `[ ... ] && echo`: under `set -e` the false branch of
+            # that would fail the step, after the pull request was already
+            # opened — the worst moment to go red.
+            if [ "$MODE" = "fix" ]; then echo "- File: \`${TARGET}\`"; fi
+            echo "- Backlog: ${{ steps.backlog.outputs.failures }} → $(jq '.failures | length' /tmp/ratchet-after.json) failure(s) over ${{ steps.backlog.outputs.scanned }} tracked source files."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say nothing happened
+        # The run summary is this workflow's whole report: there is no ticket to
+        # comment on and no pull request to post to. A green run with an empty
+        # summary would be indistinguishable from a broken one.
+        if: success() && steps.pr.outputs.url == '' && steps.committed.outputs.nothing != 'true' && steps.census.outputs.stop == '' && steps.pick.outputs.mode != 'stop'
+        run: |
+          echo "### Ratchet finished without opening a pull request" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "No stop condition matched either, so this is unexpected. Read the logs." >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::The run opened no pull request and reported no stop condition."
