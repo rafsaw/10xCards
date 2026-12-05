@@ -27,11 +27,8 @@
 //      lint-staged's: .ts, .tsx, .astro, .css.
 //
 //      `npm run lint:strict` is this same whole-repo check under the name CI
-//      uses for it. It is not wired into .github/workflows/ci.yml yet: the
-//      ratchet task (.github/workflows/agent-ratchet.yml) works the backlog
-//      down one file per pull request, and the run that finds no failures left
-//      is the one that opens the pull request adding the CI step. Until then
-//      `lint:all` is allowed to be red.
+//      uses for it. It is a step in .github/workflows/ci.yml, so `lint:all`
+//      must stay green: any oversized tracked file fails CI.
 //
 // Env:
 //   MAX_FILE_TOKENS=5000   threshold override, in approximate tokens. The
